@@ -171,7 +171,5 @@ Le pagine `condizioni.html` e `privacy.html` contengono delle parti evidenziate 
 5. Preavviso minimo per prenotare online.
 6. Se la prenotazione dal sito è confermata subito in automatico o dopo conferma di Federica / pagamento dell'acconto.
 7. Tassa (imposta) di soggiorno del Comune di Viverone: se c'è, quanto, esenzioni, come si paga.
-8. Nuovi codici **CIR** e **CIN** (quelli nel piè di pagina del sito sono vecchi: vanno aggiornati anche lì).
-9. Classificazione esatta della struttura (per esempio "struttura turistico ricettiva extra-alberghiera" e tipologia).
 
 Quando ci sono le risposte, basta sostituire il testo evidenziato e togliere la classe `da-confermare`.

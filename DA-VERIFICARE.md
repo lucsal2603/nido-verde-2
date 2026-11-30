@@ -37,7 +37,7 @@ Tutto ciò che nella demo non viene da un suo documento è elencato qui (vale pe
 | Lago di Viverone | terzo lago del Piemonte, balneabile | guida dintorni |
 | Contatti | +39 351 598 7323, agriflecchia2022@gmail.com, Instagram @ilnidotragliulivi, Via Zimone 43, Rolle di Viverone (BI) | sito vecchio e brochure |
 | Airbnb | Skyroom = rooms/1009265614261996404, Starsbox = rooms/1009287311700061954 | sito vecchio |
-| CIR, CIN, P.IVA | 096080 AGR 00004, IT096080B5XIX23IKI, 02709350025 | sito vecchio. **La P.IVA in home page è obbligatoria per legge**: se l'intestazione cambierà (lei ha detto che il Nido avrà una sua identità), aggiornare. |
+| CIR, CIN, P.IVA | 096080-SRI-00001, IT096080B9UTTE63WL (struttura turistico ricettiva innovativa, dal 30/11/2026), 02857250027 | sito vecchio. **La P.IVA in home page è obbligatoria per legge**: se l'intestazione cambierà (lei ha detto che il Nido avrà una sua identità), aggiornare. |
 
 ## Materiale che manca
 
