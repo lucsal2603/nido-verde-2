@@ -388,3 +388,7 @@ body.is-vero .avviso-demo { background: rgba(63, 94, 66, .12); }
 .accesso__dimenticata { margin: 14px auto 0; display: block; padding: 4px; border: 0; background: none; color: var(--oliva); font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .accesso__errore.is-ok { color: var(--oliva); }
 .accesso__spiega { margin: 0; color: var(--salvia); font-size: .92rem; }
+
+.annulla-pren { margin-left: 6px; padding: 4px 10px; border: 1px solid #E7B9AF; border-radius: 999px; background: #fff; color: #A33A2B; font-size: .76rem; font-weight: 600; cursor: pointer; }
+.annulla-pren:hover { background: #FBEDEA; }
+.tabella td small.nota-pren { color: var(--oliva); font-style: italic; }

@@ -163,7 +163,7 @@
       PRENOTAZIONI.push({ id: p.id, codice: p.codice, nido: p.nido_id, ospiti: p.ospite_nome || (p.canale === 'airbnb' ? 'Ospite Airbnb' : p.canale === 'booking' ? 'Ospite Booking' : 'Ospiti'),
         arrivo: p.arrivo, partenza: p.partenza, notti: Math.round((D(p.partenza) - D(p.arrivo)) / 864e5), extra: (p.extra || []).map((x) => x.nome),
         totale: p.totale == null ? null : Number(p.totale), canale: ETICHETTA_CANALE[p.canale] || p.canale, stato: ETICHETTA_STATO[p.stato] || p.stato, statoVero: p.stato, tipo: p.tipo,
-        link: link && link[0], telefono: p.telefono, email: p.email });
+        link: link && link[0], telefono: p.telefono, email: p.email, nota: p.tipo === 'esterna' ? '' : (p.note || '') });
     });
     CONFLITTI = conf.data; LETTURE = cal.data;
     if (!Object.keys(DATI.nidi).includes(calNido)) calNido = Object.keys(DATI.nidi)[0];
@@ -391,9 +391,9 @@
     const disegnaRighe = () => {
       const q = $('#cerca', c).value.trim().toLowerCase(), f = $('#filtroNido', c).value;
       $('#righe', c).innerHTML = PRENOTAZIONI.filter((p) => (!f || p.nido === f) && (!q || (p.ospiti + ' ' + p.codice).toLowerCase().includes(q))).map((p, i) => `<tr>
-        <td class="mono">${p.codice}</td><td><b>${esc(p.ospiti)}</b></td><td>${DATI.nidi[p.nido].nome}</td><td>${breve(p.arrivo)} → ${breve(p.partenza)}<small>${p.notti} ${p.notti === 1 ? 'notte' : 'notti'}</small></td>
+        <td class="mono">${p.codice}</td><td><b>${esc(p.ospiti)}</b>${p.telefono || p.email ? `<small>${esc([p.telefono, p.email].filter(Boolean).join(' · '))}</small>` : ''}${p.nota ? `<small class="nota-pren">${esc(p.nota)}</small>` : ''}</td><td>${DATI.nidi[p.nido].nome}</td><td>${breve(p.arrivo)} → ${breve(p.partenza)}<small>${p.notti} ${p.notti === 1 ? 'notte' : 'notti'}</small></td>
         <td>${p.extra.length ? p.extra.map((e) => `<span class="chip">${e}</span>`).join(' ') : '<span class="tenue">—</span>'}</td><td><b>${p.totale == null ? '—' : p.totale + ' €'}</b></td><td>${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${p.canale} ${'<svg class="ic" aria-hidden="true"><use href="#ic-esterno"/></svg>'}</a>` : p.canale}</td>
-        <td><button type="button" class="stato ${p.stato === 'Confermata' ? 'stato--ok' : 'stato--attesa'}" data-stato="${PRENOTAZIONI.indexOf(p)}" title="Tocca per cambiare">${p.stato}</button></td></tr>`).join('') || '<tr><td colspan="8" class="tenue">Nessuna prenotazione trovata</td></tr>';
+        <td><button type="button" class="stato ${p.stato === 'Confermata' ? 'stato--ok' : 'stato--attesa'}" data-stato="${PRENOTAZIONI.indexOf(p)}" title="Tocca per cambiare">${p.stato}</button>${VERO && p.tipo !== 'esterna' ? `<button type="button" class="annulla-pren" data-annulla="${PRENOTAZIONI.indexOf(p)}">Annulla</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="tenue">Nessuna prenotazione trovata</td></tr>';
     };
     c.addEventListener('click', (e) => {
       const n = e.target.closest('[data-nido]'); if (n) { calNido = n.dataset.nido; $$('[data-nido]', c).forEach((b) => b.setAttribute('aria-pressed', String(b === n))); disegnaCal(); return; }
@@ -412,6 +412,13 @@
         }
         s.has(d0) ? s.delete(d0) : s.add(d0);
         segna(`chiuso-${calNido}-${d0}`, 'date'); disegnaCal(); return;
+      }
+      const an = e.target.closest('[data-annulla]'); if (an) {
+        const p = PRENOTAZIONI[an.dataset.annulla];
+        conferma({ titolo: 'Annullare questa prenotazione?', testo: `${esc(p.ospiti)} · ${DATI.nidi[p.nido].nome}, ${breve(p.arrivo)} → ${breve(p.partenza)}. Le notti tornano libere sul sito.`, si: 'Sì, annulla' }, () => {
+          db().from('prenotazioni').update({ stato: 'annullata' }).eq('id', p.id).then((r) => { if (r.error) { avviso(erroreDb(r.error)); return; } caricaVeri().then(() => { disegnaCal(); disegnaRighe(); avviso('Prenotazione annullata: le notti sono di nuovo libere'); }); });
+        });
+        return;
       }
       const st = e.target.closest('[data-stato]'); if (st) {
         const p = PRENOTAZIONI[st.dataset.stato];
