@@ -92,7 +92,9 @@
     const email = form.utente.value.trim().toLowerCase();
     if (!email.includes('@')) { sbagliato('Scrivi la tua email qui sopra, poi premi di nuovo “Password dimenticata”.'); form.utente.focus(); return; }
     const er = $('#accessoErrore');
-    try { await db().auth.resetPasswordForEmail(email); } catch (e) { /* stessa risposta in ogni caso */ }
+    let errore = null;
+    try { ({ error: errore } = await db().auth.resetPasswordForEmail(email)); } catch (e) { errore = e; }
+    if (errore && (errore.status === 429 || /rate limit/i.test(errore.message || ''))) { sbagliato('Troppe email inviate nell’ultima ora: riprova tra un’ora. Il link che ti è arrivato prima, se è l’ultimo, è ancora valido.'); return; }
     er.hidden = false; er.classList.add('is-ok');
     er.textContent = 'Se l’email è del gestionale, tra poco ti arriva un messaggio con il link per scegliere la password. Controlla anche lo spam.';
   });
