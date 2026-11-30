@@ -42,7 +42,7 @@
     const i = $('input[name="password"]', form), vis = i.type === 'password';
     i.type = vis ? 'text' : 'password'; e.currentTarget.textContent = vis ? 'Nascondi' : 'Mostra';
   });
-  const sbagliato = (testo) => { const er = $('#accessoErrore'); er.textContent = testo || 'Email o password non corrette.'; er.hidden = false; form.classList.remove('is-errore'); void form.offsetWidth; form.classList.add('is-errore'); };
+  const sbagliato = (testo) => { const er = $('#accessoErrore'); er.classList.remove('is-ok'); er.textContent = testo || 'Email o password non corrette.'; er.hidden = false; form.classList.remove('is-errore'); void form.offsetWidth; form.classList.add('is-errore'); };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const u = form.utente.value.trim().toLowerCase(), p = form.password.value, b = $('button[type="submit"]', form);
@@ -82,9 +82,47 @@
     vai((location.hash || '#panoramica').slice(1));
     if (!localStorage.getItem(CHIAVE_TOUR)) setTimeout(() => tour.apri(), 500);
   }
-  if (sessionStorage.getItem(CHIAVE_DENTRO) === 'vero' && window.supabase && window.NIDO_DB) {
+  if (/type=(recovery|invite|signup|magiclink)/.test(location.hash)) { /* gestito più sotto */ }
+  else if (sessionStorage.getItem(CHIAVE_DENTRO) === 'vero' && window.supabase && window.NIDO_DB) {
     db().auth.getSession().then(({ data }) => { if (data.session) { VERO = true; UTENTE = data.session.user; entra(); } else sessionStorage.removeItem(CHIAVE_DENTRO); });
   } else if (sessionStorage.getItem(CHIAVE_DENTRO)) entra();
+
+  /* password dimenticata o primo accesso: arriva un'email con un link che riporta qui */
+  $('#dimenticata').addEventListener('click', async () => {
+    const email = form.utente.value.trim().toLowerCase();
+    if (!email.includes('@')) { sbagliato('Scrivi la tua email qui sopra, poi premi di nuovo “Password dimenticata”.'); form.utente.focus(); return; }
+    const er = $('#accessoErrore');
+    try { await db().auth.resetPasswordForEmail(email); } catch (e) { /* stessa risposta in ogni caso */ }
+    er.hidden = false; er.classList.add('is-ok');
+    er.textContent = 'Se l’email è del gestionale, tra poco ti arriva un messaggio con il link per scegliere la password. Controlla anche lo spam.';
+  });
+  /* arrivo dal link dell'email (invito o recupero): si sceglie la password e si entra */
+  const daLinkEmail = /type=(recovery|invite|signup|magiclink)/.test(location.hash);
+  const chiediNuovaPassword = (invito) => {
+    form.hidden = true; $('#dimenticata').hidden = true; $('.accesso__demo').hidden = true;
+    const f = $('#nuovaPassForm'); f.hidden = false;
+    $('#nuovaPassTesto').textContent = invito ? 'Benvenuta! Scegli la tua password per il gestionale del Nido: almeno 10 caratteri.' : 'Scegli la tua nuova password: almeno 10 caratteri.';
+    f.p1.focus();
+  };
+  $('#nuovaPassForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, er = $('#nuovaPassErrore'), b = $('button[type="submit"]', f);
+    const mostra = (t) => { er.textContent = t; er.hidden = false; };
+    if (f.p1.value.length < 10) return mostra('La password deve avere almeno 10 caratteri.');
+    if (f.p1.value !== f.p2.value) return mostra('Le due password non coincidono.');
+    b.disabled = true; b.textContent = 'Salvataggio…';
+    const { data, error } = await db().auth.updateUser({ password: f.p1.value, data: { cambia_password: false } });
+    if (error) { b.disabled = false; b.textContent = 'Salva ed entra'; return mostra(/expired|invalid|session/i.test(error.message) ? 'Il link è scaduto: torna indietro e chiedi un nuovo link con “Password dimenticata”.' : 'Non salvata: ' + error.message); }
+    const { data: am } = await db().from('amministratori').select('user_id').eq('user_id', data.user.id);
+    if (!am?.length) { await db().auth.signOut(); return mostra('Password salvata, ma questo account non può usare il gestionale.'); }
+    history.replaceState(null, '', location.pathname);
+    sessionStorage.setItem(CHIAVE_DENTRO, 'vero'); VERO = true; UTENTE = data.user; f.hidden = true; entra();
+  });
+  if (daLinkEmail && window.supabase && window.NIDO_DB) {
+    const invito = /type=(invite|signup)/.test(location.hash);
+    db().auth.onAuthStateChange((evento, sessione) => { if (sessione && (evento === 'PASSWORD_RECOVERY' || evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION')) chiediNuovaPassword(invito); });
+    if (/error_code=|error=/.test(location.hash)) { sbagliato('Il link non è più valido (dura un’ora): chiedine uno nuovo con “Password dimenticata”.'); history.replaceState(null, '', location.pathname); }
+  }
 
   /* primo accesso con password provvisoria: se ne sceglie una propria */
   function chiediPassword() {

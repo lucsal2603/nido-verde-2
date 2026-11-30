@@ -384,3 +384,7 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 body.is-vero .avviso-demo { background: rgba(63, 94, 66, .12); }
 .tabella a { color: var(--oliva); font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .tabella a .ic { width: 13px; height: 13px; }
+
+.accesso__dimenticata { margin: 14px auto 0; display: block; padding: 4px; border: 0; background: none; color: var(--oliva); font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.accesso__errore.is-ok { color: var(--oliva); }
+.accesso__spiega { margin: 0; color: var(--salvia); font-size: .92rem; }

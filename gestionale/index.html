@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Albert+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="gestionale.css?v=8">
+  <link rel="stylesheet" href="gestionale.css?v=9">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -49,6 +49,14 @@
       <label>Password<span class="campo-password"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="mostra" aria-label="Mostra la password">Mostra</button></span></label>
       <p class="accesso__errore" id="accessoErrore" hidden>Nome utente o password non corretti.</p>
       <button class="btn btn--pieno btn--grande" type="submit">Entra</button>
+    </form>
+    <button type="button" class="accesso__dimenticata" id="dimenticata">Password dimenticata o primo accesso?</button>
+    <form class="accesso__form" id="nuovaPassForm" hidden>
+      <p class="accesso__spiega" id="nuovaPassTesto">Scegli la tua password per il gestionale: almeno 10 caratteri.</p>
+      <label>Nuova password<input name="p1" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label>Ripetila<input name="p2" type="password" autocomplete="new-password" minlength="10" required></label>
+      <p class="accesso__errore" id="nuovaPassErrore" hidden></p>
+      <button class="btn btn--pieno btn--grande" type="submit">Salva ed entra</button>
     </form>
     <p class="accesso__demo">Per la versione dimostrativa: utente <b>federica</b> · password <b>ulivi2027</b></p>
   </div>
@@ -113,6 +121,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="../js/dati-nido.js?v=2026113001"></script>
-<script src="gestionale.js?v=11"></script>
+<script src="gestionale.js?v=12"></script>
 </body>
 </html>
