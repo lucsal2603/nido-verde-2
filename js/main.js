@@ -1,5 +1,7 @@
 /* Il Nido tra gli Ulivi, versione verde: tutte le animazioni, guidate dallo scroll */
-(() => {
+/* parte quando i contenuti del gestionale sono già nella pagina (js/contenuti.js), così le animazioni lavorano sui testi giusti */
+const avviaNido = () => {
+  const alCaricamento = (fn) => { if (document.readyState === 'complete') fn(); else window.addEventListener('load', fn); };
   const gsap = window.gsap, ST = window.ScrollTrigger;
   if (!gsap || !ST) return;
   gsap.registerPlugin(ST);
@@ -243,7 +245,7 @@
       if (dove === 'dietro') { const a = anc.getBoundingClientRect(), b = box.getBoundingClientRect(); x += a.left - b.left; y += a.top - b.top; }
       el.style.left = x + 'px'; el.style.top = y + 'px';
     });
-    metti(); window.addEventListener('resize', metti); window.addEventListener('load', metti); ST.addEventListener('refresh', metti);
+    metti(); window.addEventListener('resize', metti); alCaricamento(metti); ST.addEventListener('refresh', metti);
   }
 
   /* ── righe mascherate e blocchi che salgono ── */
@@ -1091,7 +1093,7 @@
   const tlVelo = velo();
   if (RIDOTTO || QA || RIPRISTINO) { html.classList.add('is-pronto'); if (RIPRISTINO) introHero?.progress(1); }
   else { tlVelo.add(() => introHero.play(), INTRO.hero); tlVelo.add(() => html.classList.add('is-pronto'), INTRO.fine); }
-  window.addEventListener('load', () => ST.refresh());
+  alCaricamento(() => ST.refresh());
   document.fonts?.ready.then(() => ST.refresh());
   if (RIPRISTINO) {
     /* torno al punto salvato appena la pagina ha le sue misure (subito, al load e dopo i font), finché la persona non tocca lo scroll */
@@ -1103,7 +1105,9 @@
       ST.update();
     };
     torna();
-    window.addEventListener('load', () => { torna(); setTimeout(torna, 250); });
+    alCaricamento(() => { torna(); setTimeout(torna, 250); });
     document.fonts?.ready.then(() => setTimeout(torna, 60));
   }
-})();
+};
+let nidoAvviato = false;
+(window.NIDO_CONTENUTI || Promise.resolve()).catch(() => null).then(() => { if (!nidoAvviato) { nidoAvviato = true; avviaNido(); } });

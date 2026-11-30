@@ -29,8 +29,9 @@
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.min.js"></script>
-  <script src="js/main.js?v=2026113006" defer></script>
   <script src="js/dati-nido.js?v=2026113006" defer></script>
+  <script src="js/contenuti.js?v=2026113007" defer></script>
+  <script src="js/main.js?v=2026113007" defer></script>
   <script src="js/calendario.js?v=2026113006" defer></script>
 </head>
 <body>
@@ -223,26 +224,33 @@
             <a class="bottone bottone--pieno" href="https://wa.me/393515987323?text=Ciao%20Federica%2C%20avvisami%20appena%20apre%20il%20Nido%203!" target="_blank" rel="noreferrer">Avvisami quando apre</a>
           </div>
         </div>
-        <script>/* anteprima di come apparirà il Nido 3 una volta rivelato: ?nido3=svelato (nome, testi e foto sono di esempio) */
-          (function () {
-            if (!/[?&]nido3=svelato/.test(location.search)) return;
-            const art = document.currentScript.closest('article');
+        <script>/* il Nido 3 rivelato: lo chiama js/contenuti.js quando Federica preme "Rivela" nel gestionale, con i testi e le foto che ha scritto lei.
+             Con ?nido3=svelato si vede un'anteprima con testi e foto di esempio. */
+          window.nidoSvela3 = function (art, d) {
+            if (art.classList.contains('nido--svelato')) return;
+            const E = { occhiello: 'Moonbox', titolo: 'Nido 3, *la luna sopra il letto*', motto: 'Il nostro nido più nascosto.',
+              descr: 'Testo di esempio: la casetta in legno nell’angolo più tranquillo degli ulivi, con il tetto panoramico che si apre sul cielo e il lago davanti. Fuori il gazebo privato e la vasca idromassaggio, solo per voi.',
+              dettagli: ['Letto matrimoniale, piumone, vestaglie e 4 cuscini', 'Tetto panoramico apribile verso il cielo', 'Gazebo privato con tavolo, sdraio e frigo', 'Bagno privato con doccia, accappatoi e phon', 'Colazione del Nido inclusa, per ogni dieta', 'Il suo angolo privato, lontano dagli altri due nidi'],
+              foto: 'img/nidi-dall-alto.webp', galleria: ['img/nidi-dall-alto.webp', 'img/lago-panorama.webp', 'img/terrazza-tramonto.webp', 'img/papaveri.webp', 'img/skyroom-ulivi.webp'] };
+            const v = (k) => (d && d[k] != null && String(d[k]).trim() !== '' && !(Array.isArray(d[k]) && !d[k].length)) ? d[k] : E[k];
+            const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            const em = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
             art.classList.add('nido--svelato'); art.setAttribute('data-nido', ''); art.removeAttribute('data-nido3');
             const tetto = art.querySelector('.nido__tetto'), corpo = art.querySelector('.nido__corpo');
-            const img = tetto.querySelector('img'); img.src = 'img/nidi-dall-alto.webp'; img.alt = 'Il Nido 3 fra gli ulivi, con il lago sullo sfondo';
-            tetto.querySelector('.nido__presto').remove();
+            const img = tetto.querySelector('img'); img.src = v('foto'); img.alt = 'Il Nido 3 fra gli ulivi, con il lago sullo sfondo';
+            tetto.querySelector('.nido__presto')?.remove();
             tetto.insertAdjacentHTML('beforeend', '<div class="nido__anta nido__anta--sx" aria-hidden="true"></div><div class="nido__anta nido__anta--dx" aria-hidden="true"></div>');
             const g = tetto.querySelector('.nido__galleria');
-            g.dataset.galleria = 'img/nidi-dall-alto.webp,img/lago-panorama.webp,img/terrazza-tramonto.webp,img/papaveri.webp,img/skyroom-ulivi.webp';
-            g.dataset.nome = 'il Nido 3'; g.hidden = false;
-            corpo.innerHTML = '<p class="occhiello nido__casetta">Moonbox</p>'
-              + '<h3 class="nido__nome">Nido 3, <em>la luna sopra il letto</em></h3>'
-              + '<p class="nido__motto">Il nostro nido più nascosto.</p>'
-              + '<p>Testo di esempio: la casetta in legno nell’angolo più tranquillo degli ulivi, con il tetto panoramico che si apre sul cielo e il lago davanti. Fuori il gazebo privato e la vasca idromassaggio, solo per voi.</p>'
-              + '<ul class="nido__lista"><li>Letto matrimoniale, piumone, vestaglie e 4 cuscini</li><li>Tetto panoramico apribile verso il cielo</li><li>Gazebo privato con tavolo, sdraio e frigo</li><li>Bagno privato con doccia, accappatoi e phon</li><li>Colazione del Nido inclusa, per ogni dieta</li><li>Il suo angolo privato, lontano dagli altri due nidi</li></ul>'
+            g.dataset.galleria = v('galleria').join(','); g.dataset.nome = 'il Nido 3'; g.hidden = false;
+            corpo.innerHTML = '<p class="occhiello nido__casetta">' + esc(v('occhiello')) + '</p>'
+              + '<h3 class="nido__nome">' + em(v('titolo')) + '</h3>'
+              + '<p class="nido__motto">' + esc(v('motto')) + '</p>'
+              + '<p>' + em(v('descr')) + '</p>'
+              + '<ul class="nido__lista">' + v('dettagli').map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>'
               + '<div class="nido__prezzi"><div class="prezzo"><strong><span data-conta="110">0</span> €</strong><small>da lunedì a giovedì</small></div><div class="prezzo"><strong><span data-conta="130">0</span> €</strong><small>venerdì, sabato, domenica, festivi e prefestivi, luglio e agosto</small></div></div>'
               + '<a class="bottone" href="#calendario" data-prenota-nido="nido3">Prenota il Nido 3</a>';
-          })();</script>
+          };
+          if (/[?&]nido3=svelato/.test(location.search)) window.nidoSvela3(document.currentScript.closest('article'));</script>
       </article>
     </div>
   </section>
@@ -578,6 +586,7 @@
       <p>Il Nido tra gli Ulivi di Poma Federica<br>Sede: Via Campasso 3, 13885 Salussola (BI)<br>P. IVA 02857250027<br>C.F. PMOFRC80D52A859S<br>PEC <a href="mailto:poma.federica@pec.it">poma.federica@pec.it</a><br>CIR 096080 AGR 00004<br>CIN IT096080B5XIX23IKI</p>
       <ul class="piede__lista">
         <li><a href="privacy.html">Privacy e cookie</a></li>
+        <li><a href="condizioni.html">Condizioni di prenotazione</a></li>
         <li><a href="https://www.airbnb.it/rooms/1009265614261996404" target="_blank" rel="noreferrer">Recensioni della Skyroom</a></li>
         <li><a href="https://www.airbnb.it/rooms/1009287311700061954" target="_blank" rel="noreferrer">Recensioni della Starsbox</a></li>
       </ul>
@@ -663,7 +672,7 @@
               <label class="campo-cal"><span>Telefono</span><input name="telefono" type="tel" autocomplete="tel" required></label>
             </div>
             <label class="campo-cal"><span>Note (allergie, orario di arrivo…)</span><input name="note" autocomplete="off"></label>
-            <label class="spunta spunta--condizioni"><input type="checkbox" name="condizioni"><span class="spunta__casella" aria-hidden="true"></span><span class="spunta__nome">Accetto le condizioni: cancellazione gratuita fino a 5 giorni prima del check-in.</span></label>
+            <label class="spunta spunta--condizioni"><input type="checkbox" name="condizioni"><span class="spunta__casella" aria-hidden="true"></span><span class="spunta__nome">Accetto le <a href="condizioni.html" target="_blank" rel="noopener">condizioni di prenotazione</a> (cancellazione gratuita fino a 5 giorni prima del check-in) e ho letto l’<a href="privacy.html" target="_blank" rel="noopener">informativa privacy</a>.</span></label>
             <p class="calendario__errore-dati" data-cal-errore hidden></p>
           </form>
           <div class="calendario__azioni">

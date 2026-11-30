@@ -12,7 +12,7 @@
   const CHIAVE_TOUR = 'nidoGestionale:tutorialVisto', CHIAVE_DENTRO = 'nidoGestionale:dentro';
 
   /* ── stato ── */
-  let SITO = null, DATI = null;            /* documento del sito (letto una volta) e dati del calendario */
+  let SITO = null, SITO_ORIG = null, CONT = {}, DATI = null;            /* documento del sito (letto una volta) e dati del calendario */
   const modifiche = new Map();             /* chiave → descrizione: quante cose sono da salvare */
   let pagina = 'panoramica';
   /* VERO = collegato al database del Nido con un account vero; altrimenti è la versione dimostrativa */
@@ -80,12 +80,15 @@
       $('#contenuto').innerHTML = '<p class="carica">Sto leggendo il sito…</p>';
       const html = await fetch('../index.html', { cache: 'no-cache' }).then((r) => r.text());
       SITO = new DOMParser().parseFromString(html, 'text/html');
+      SITO_ORIG = new DOMParser().parseFromString(html, 'text/html');
+      CONT = (await window.NidoContenuti.leggi(5000)) || {};
+      window.NidoContenuti.applica(SITO, CONT);
       if (VERO) { try { await caricaVeri(); } catch (err) { $('#contenuto').innerHTML = '<p class="carica">Non riesco a leggere il database: controlla la connessione e ricarica la pagina.</p>'; return; } }
       else { DATI = await fetch('../dati/disponibilita.json', { cache: 'no-cache' }).then((r) => r.json()); preparaPrenotazioni(); }
     }
     document.body.classList.toggle('is-vero', VERO);
     $('.avviso-demo').textContent = VERO
-      ? 'Collegato al database del Nido: calendario e prenotazioni si salvano davvero. Testi, foto e prezzi del sito sono ancora in prova.'
+      ? 'Collegato al database del Nido: quello che salvi qui cambia subito il sito vero.'
       : 'Anteprima dimostrativa: puoi provare tutto, ma le modifiche non cambiano il sito vero.';
     if (VERO && UTENTE?.user_metadata?.cambia_password) setTimeout(chiediPassword, 600);
     vai((location.hash || '#panoramica').slice(1));
@@ -147,6 +150,31 @@
     });
   }
 
+  /* ── contenuti del sito (testi, foto, nidi, domande, recensioni, contatti): un salvataggio per chiave ── */
+  async function salvaContenuto(chiave, valore) {
+    const { error } = await db().from('contenuti').upsert({ chiave, valore, aggiornato: new Date().toISOString() });
+    if (error) throw error;
+    CONT[chiave] = valore;
+    SITO = SITO_ORIG.cloneNode(true); window.NidoContenuti.applica(SITO, CONT);
+  }
+  const srcPulito = (u) => String(u || '').replace(/^\.\.\//, '');
+  /* foto dal telefono o dal computer: rimpicciolita (al massimo 2400 pixel) e caricata nella cartella delle foto del sito */
+  async function caricaFoto(file) {
+    let src;
+    try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (e) { src = await new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ko(new Error('formato della foto non letto')); im.src = URL.createObjectURL(file); }); }
+    const W = src.width, H = src.height, k = Math.min(1, 2400 / Math.max(W, H));
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+    let blob = await new Promise((ok) => cv.toBlob(ok, 'image/webp', 0.85));
+    if (!blob || blob.type !== 'image/webp') blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.86));
+    const est = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const nome = `sito/${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 10)}.${est}`;
+    const { error } = await db().storage.from('foto').upload(nome, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+    if (error) throw error;
+    return db().storage.from('foto').getPublicUrl(nome).data.publicUrl;
+  }
+
   /* ── dati veri dal database ── */
   const ETICHETTA_CANALE = { sito: 'Sito', telefono: 'Telefono', whatsapp: 'WhatsApp', email: 'Email', 'di persona': 'Di persona', airbnb: 'Airbnb', booking: 'Booking', gestionale: 'Gestionale' };
   const CANALE_DA = { Telefono: 'telefono', WhatsApp: 'whatsapp', Airbnb: 'airbnb', Booking: 'booking', 'Di persona': 'di persona' };
@@ -192,7 +220,9 @@
     $('#titoloPagina').textContent = TITOLI[p];
     $('#titoloOcchiello').textContent = p === 'panoramica' ? saluto() : 'Il Nido tra gli Ulivi';
     document.body.classList.remove('menu-aperto');
-    const c = $('#contenuto'); c.innerHTML = PAGINE[p](); c.scrollTop = 0; window.scrollTo(0, 0);
+    /* un contenitore nuovo a ogni pagina: così i comandi della pagina di prima non restano attaccati (e non scattano due volte) */
+    const vecchio = $('#contenuto'), c = vecchio.cloneNode(false); vecchio.replaceWith(c);
+    c.innerHTML = PAGINE[p](); c.scrollTop = 0; window.scrollTo(0, 0);
     LEGA[p]?.(c);
     c.classList.remove('is-entra'); void c.offsetWidth; c.classList.add('is-entra');
   }
@@ -245,29 +275,7 @@
     if (righe) t = t.split('\u0001').map((x) => x.trim()).filter(Boolean).join('\n');
     return { testo: t.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').trim(), righe };
   }
-  function daTesto(t, righe) {
-    const linea = (s) => esc(s).replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
-    if (righe) return t.split('\n').filter((x) => x.trim()).map((x) => `<span class="riga"><i>${linea(x.trim())}</i></span>`).join(' ');
-    return t.split('\n').map(linea).join('<br>');
-  }
-  /* il sito anima alcuni testi (es. il titolo della copertina sale riga per riga): sostituendo il testo
-     si tengono gli stili dell'animazione già fatta, altrimenti le righe nuove resterebbero nascoste */
-  function sostituisci(el, testo, righe) {
-    /* titoli a righe: si riusano le righe che ci sono già (sono quelle che il sito anima), aggiungendone o togliendone se serve */
-    const esistenti = [...el.querySelectorAll(':scope > .riga')];
-    if (righe && esistenti.length) {
-      const linee = testo.split('\n').filter((x) => x.trim());
-      linee.forEach((l, k) => {
-        let r = esistenti[k];
-        if (!r) { r = esistenti[esistenti.length - 1].cloneNode(true); el.append(' ', r); esistenti.push(r); }
-        const dentro = r.querySelector('i') || r;
-        dentro.innerHTML = daTesto(l.trim(), false);
-      });
-      esistenti.slice(linee.length).forEach((r) => r.remove());
-      return;
-    }
-    el.innerHTML = daTesto(testo, righe);
-  }
+  const { daTesto, sostituisci } = window.NidoContenuti;
   const nascosto = (el) => !!el.closest('[aria-hidden="true"], script, style, svg, template, noscript');
   function foglieTesto(radice) {
     const out = [];
@@ -492,9 +500,12 @@
     const riempi = (det) => {
       const corpo = $('[data-corpo]', det); if (corpo.dataset.pieno) return; corpo.dataset.pieno = '1';
       const sez = $(det.dataset.sez, SITO); if (!sez) { corpo.innerHTML = '<p class="tenue">Sezione non trovata.</p>'; return; }
-      const testi = foglieTesto(sez), foto = $$('img', sez).filter((im) => !nascosto(im) && im.getAttribute('src'));
-      corpo.innerHTML = (foto.length ? `<div class="foto-sez">${foto.map((im) => `<figure class="foto-campo" data-percorso="${esc(percorso(im, sez))}"><img src="../${esc(im.getAttribute('src'))}" alt=""><figcaption><input value="${esc(im.getAttribute('alt') || '')}" placeholder="Descrizione della foto (per Google e per chi non vede)" data-alt><button type="button" class="btn btn--piccolo" data-sostituisci>Cambia foto</button></figcaption></figure>`).join('')}</div>` : '')
-        + testi.map((el) => { const { testo, righe } = aTesto(el); const lungo = testo.length > 70 || testo.includes('\n'); return `<label class="campo" data-percorso="${esc(percorso(el, sez))}" data-righe="${righe ? 1 : ''}"><span>${etichetta(el)}</span>${lungo ? `<textarea rows="${Math.min(8, Math.ceil(testo.length / 60) + (testo.match(/\n/g) || []).length)}">${esc(testo)}</textarea>` : `<input value="${esc(testo)}">`}</label>`; }).join('');
+      const altrove = (el) => el.closest('.fisarmonica__voce, .citazione, article.nido, .prenota__info');
+      const testi = foglieTesto(sez).filter((el) => !altrove(el)), foto = $$('img', sez).filter((im) => !nascosto(im) && im.getAttribute('src') && !altrove(im));
+      const rimando = { '#nidi': ['nidi', 'Le schede dei nidi (testi, elenco, foto e galleria) si cambiano dalla pagina I nidi.'], '#domande': ['domande', 'Le domande e le risposte si cambiano dalla pagina Domande frequenti.'], '#recensioni': ['recensioni', 'Le recensioni si cambiano dalla pagina Recensioni.'], '#prenota': ['impostazioni', 'Indirizzo, orari e pagamento si cambiano da Contatti e impostazioni.'] }[det.dataset.sez];
+      corpo.innerHTML = (foto.length ? `<div class="foto-sez">${foto.map((im) => `<figure class="foto-campo" data-percorso="${esc(percorso(im, sez))}"><img src="${esc(urlFoto(im.getAttribute('src')))}" alt=""><figcaption><input value="${esc(im.getAttribute('alt') || '')}" placeholder="Descrizione della foto (per Google e per chi non vede)" data-alt><button type="button" class="btn btn--piccolo" data-sostituisci>Cambia foto</button></figcaption></figure>`).join('')}</div>` : '')
+        + testi.map((el) => { const { testo, righe } = aTesto(el); const lungo = testo.length > 70 || testo.includes('\n'); return `<label class="campo" data-percorso="${esc(percorso(el, sez))}" data-righe="${righe ? 1 : ''}"><span>${etichetta(el)}</span>${lungo ? `<textarea rows="${Math.min(8, Math.ceil(testo.length / 60) + (testo.match(/\n/g) || []).length)}">${esc(testo)}</textarea>` : `<input value="${esc(testo)}">`}</label>`; }).join('')
+        + (rimando ? `<p class="aiuto"><a href="#${rimando[0]}">${rimando[1]}</a></p>` : '');
     };
     const trova = (det, p) => { const d = docA(); if (!d) return null; const s = $(det.dataset.sez, d); if (!s) return null; try { return p ? $(':scope > ' + p, s) : s; } catch (e) { return null; } };
     const evidenzia = (el) => {
@@ -519,6 +530,15 @@
     carica();
     /* le modifiche fatte restano anche quando l'anteprima si ricarica (cambio computer/telefono) */
     const applicate = new Map();
+    if (VERO) salvaPagina = async () => {
+      const T = { ...(CONT.testi || {}) }, N = window.NidoContenuti;
+      applicate.forEach((m) => {
+        const o = N.trova(SITO_ORIG, m.sez, m.p); if (!o) return;
+        const orig = m.tipo === 'testo' ? N.pulito(o.textContent) : m.tipo === 'foto' ? o.getAttribute('src') : null;
+        T[m.tipo[0] + m.sez + '|' + m.p] = { sez: m.sez, p: m.p, tipo: m.tipo, v: m.v, righe: !!m.righe, orig };
+      });
+      await salvaContenuto('testi', T);
+    };
     const applica = (k) => { const m = applicate.get(k); const el = m && trova({ dataset: { sez: m.sez } }, m.p); if (!el) return null;
       if (m.tipo === 'testo') sostituisci(el, m.v, m.righe); else if (m.tipo === 'alt') el.alt = m.v; else { el.src = m.v; el.removeAttribute('srcset'); el.closest('picture')?.querySelectorAll('source').forEach((x) => x.remove()); }
       return el; };
@@ -555,24 +575,25 @@
   /* I NIDI */
   const NIDI_SEL = ['#skyroom', '#starsbox'];
   function leggiNido(art) {
-    const gal = $('[data-galleria]', art);
+    const c = $('.nido__corpo', art) || art, gal = $('[data-galleria]', art);
     return {
       id: art.id,
-      occhiello: $('.occhiello', art)?.textContent.trim() || '',
-      titolo: aTesto($('h3, h2', art) || art).testo,
-      motto: $('.nido__motto', art)?.textContent.trim() || '',
-      descr: $$('p', art).filter((p) => !p.className && p.textContent.trim().length > 60).map((p) => p.textContent.trim())[0] || '',
-      dettagli: $$('ul li', art).map((li) => li.textContent.trim()),
+      occhiello: $('.occhiello', c)?.textContent.trim() || '',
+      titolo: aTesto($('.nido__nome', c) || $('h3, h2', c) || c).testo,
+      motto: $('.nido__motto', c)?.textContent.trim() || '',
+      descr: $('.nido__motto + p', c) ? aTesto($('.nido__motto + p', c)).testo : '',
+      dettagli: $$('.nido__lista > li', c).map((li) => li.textContent.trim()),
       foto: $('.nido__foto img', art)?.getAttribute('src') || '',
       galleria: gal ? gal.dataset.galleria.split(',').filter(Boolean) : []
     };
   }
+  const urlFoto = (f) => /^(https?:|blob:|data:)/.test(f) ? f : '../' + f;
   PAGINE.nidi = () => {
     const nidi = NIDI_SEL.map((s) => $(s, SITO)).filter(Boolean).map(leggiNido);
     const tre = $$('#nidi .occhiello', SITO).find((o) => /Nido 3/.test(o.textContent));
     return nidi.map((n) => `
       <section class="riquadro nido-ed" data-id="${n.id}">
-        <div class="nido-ed__testa"><img src="../${esc(n.foto)}" alt=""><div><p class="occhiello">${esc(n.occhiello)}</p><h2>${esc(n.titolo.replace(/\*/g, ''))}</h2></div><button type="button" class="btn btn--piccolo" data-sost-cop>Cambia foto principale</button></div>
+        <div class="nido-ed__testa"><img src="${esc(urlFoto(n.foto))}" alt=""><div><p class="occhiello">${esc(n.occhiello)}</p><h2>${esc(n.titolo.replace(/\*/g, ''))}</h2></div><button type="button" class="btn btn--piccolo" data-sost-cop>Cambia foto principale</button></div>
         <div class="due-campi">
           <label class="campo"><span>Nome e numero</span><input value="${esc(n.occhiello)}" data-c="occhiello"></label>
           <label class="campo"><span>Titolo della scheda</span><input value="${esc(n.titolo)}" data-c="titolo"></label>
@@ -580,33 +601,52 @@
         <label class="campo"><span>Frase in corsivo</span><input value="${esc(n.motto)}" data-c="motto"></label>
         <label class="campo"><span>Descrizione</span><textarea rows="4" data-c="descr">${esc(n.descr)}</textarea></label>
         <div class="campo"><span>Cosa c’è nel nido</span><ul class="lista-ed" data-lista>${n.dettagli.map((d) => voceLista(d)).join('')}</ul><button type="button" class="aggiungi" data-agg-voce>+ Aggiungi una voce</button></div>
-        <div class="campo"><span>Galleria “Guarda le foto” <small>(la prima è quella che si vede per prima)</small></span><div class="galleria-ed" data-galleria-ed>${n.galleria.map((f) => fotoGalleria('../' + f)).join('')}<button type="button" class="galleria-ed__agg" data-agg-foto><b>+</b><span>Aggiungi foto</span></button></div></div>
+        <div class="campo"><span>Galleria “Guarda le foto” <small>(la prima è quella che si vede per prima)</small></span><div class="galleria-ed" data-galleria-ed>${n.galleria.map((f) => fotoGalleria(urlFoto(f))).join('')}<button type="button" class="galleria-ed__agg" data-agg-foto><b>+</b><span>Aggiungi foto</span></button></div></div>
       </section>`).join('') + (tre ? (() => {
       const art = tre.closest('article, .nido') || tre.parentElement.parentElement;
-      const motto = $('.nido__motto', art)?.textContent.trim() || '', titolo = aTesto($('h3', art)).testo;
-      const descr = $$('p', art).filter((p) => !p.className && p.textContent.trim().length > 60).map((p) => p.textContent.trim())[0] || '';
-      const indizi = $$('ul li', art).map((li) => li.textContent.trim());
+      const N3 = CONT.nidi?.nido3 || {}, svelato3 = !!N3.svelato;
+      const motto = N3.motto ?? ($('.nido__motto', art)?.textContent.trim() || ''), titolo = N3.titolo ?? aTesto($('h3', art)).testo;
+      const descr = N3.descr ?? ($$('p', art).filter((p) => !p.className && p.textContent.trim().length > 60).map((p) => p.textContent.trim())[0] || '');
+      const indizi = N3.dettagli ?? $$('ul li', art).map((li) => li.textContent.trim());
+      const nome3 = N3.occhiello || 'Nido 3', gal3 = N3.galleria || [];
       return `
-      <section class="riquadro nido-ed nido-ed--segreto" data-id="nido3">
-        <div class="nido-ed__testa"><div class="foto-segreta" aria-label="Foto non ancora caricata"><span>Foto in arrivo</span></div><div><p class="occhiello">Nido 3</p><h2>${esc(titolo.replace(/\*/g, ''))}</h2></div><button type="button" class="btn btn--piccolo" data-sost-cop>Carica la foto principale</button></div>
+      <section class="riquadro nido-ed nido-ed--segreto${svelato3 ? ' is-pubblico' : ''}" data-id="nido3">
+        <div class="nido-ed__testa">${N3.foto ? `<img src="${esc(urlFoto(N3.foto))}" alt="">` : '<div class="foto-segreta" aria-label="Foto non ancora caricata"><span>Foto in arrivo</span></div>'}<div><p class="occhiello">Nido 3</p><h2>${esc(titolo.replace(/\*/g, ''))}</h2></div><button type="button" class="btn btn--piccolo" data-sost-cop>Carica la foto principale</button></div>
         <div class="visibile">
-          <div><b data-stato-titolo>Ancora segreto</b><span data-stato-testo>Sul sito si vede come “in arrivo”, con la scritta Presto e qualche indizio. Non si può ancora prenotare.</span></div>
-          <div class="rivela-azioni"><a class="btn" href="../?nido3=svelato" target="_blank" rel="noopener">Guarda come apparirà</a><button type="button" class="btn btn--pieno btn--rivela" data-rivela>Rivela il nido segreto</button></div>
+          <div><b data-stato-titolo>${svelato3 ? 'Rivelato' : 'Ancora segreto'}</b><span data-stato-testo>${svelato3 ? 'Il Nido 3 è visibile sul sito come gli altri nidi e si può prenotare.' : 'Sul sito si vede come “in arrivo”, con la scritta Presto e qualche indizio. Non si può ancora prenotare.'}</span></div>
+          <div class="rivela-azioni"><a class="btn" href="../?nido3=svelato" target="_blank" rel="noopener">Guarda come apparirà</a><button type="button" class="btn btn--rivela${svelato3 ? '' : ' btn--pieno'}" data-rivela>${svelato3 ? 'Nascondi di nuovo' : 'Rivela il nido segreto'}</button></div>
         </div>
         <div class="due-campi">
-          <label class="campo"><span>Nome e numero</span><input value="Nido 3" data-c="occhiello"></label>
+          <label class="campo"><span>Nome del nido</span><input value="${esc(nome3)}" data-c="occhiello" placeholder="Es. Moonbox"></label>
           <label class="campo"><span>Titolo della scheda</span><input value="${esc(titolo)}" data-c="titolo"></label>
         </div>
         <label class="campo"><span>Frase in corsivo</span><input value="${esc(motto)}" data-c="motto"></label>
         <label class="campo"><span>Descrizione</span><textarea rows="4" data-c="descr">${esc(descr)}</textarea></label>
         <div class="campo"><span>Indizi (quando lo riveli diventano “Cosa c’è nel nido”)</span><ul class="lista-ed" data-lista>${indizi.map((d) => voceLista(d)).join('')}</ul><button type="button" class="aggiungi" data-agg-voce>+ Aggiungi una voce</button></div>
-        <div class="campo"><span>Galleria “Guarda le foto”</span><div class="galleria-ed" data-galleria-ed><button type="button" class="galleria-ed__agg" data-agg-foto><b>+</b><span>Aggiungi foto</span></button></div></div>
+        <div class="campo"><span>Galleria “Guarda le foto”</span><div class="galleria-ed" data-galleria-ed>${gal3.map((f) => fotoGalleria(urlFoto(f))).join('')}<button type="button" class="galleria-ed__agg" data-agg-foto><b>+</b><span>Aggiungi foto</span></button></div></div>
       </section>`;
     })() : '');
   };
   const voceLista = (t) => `<li><span class="maniglia" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-maniglia"/></svg></span><input value="${esc(t)}"><button type="button" class="su" title="Sposta su" aria-label="Sposta su"><svg class="ic" aria-hidden="true"><use href="#ic-su"/></svg></button><button type="button" class="giu" title="Sposta giù" aria-label="Sposta giù"><svg class="ic" aria-hidden="true"><use href="#ic-giu"/></svg></button><button type="button" class="via" title="Togli" aria-label="Togli"><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg></button></li>`;
   const fotoGalleria = (src) => `<figure><img src="${esc(src)}" alt=""><div><button type="button" class="su" title="Sposta prima" aria-label="Sposta prima"><svg class="ic" aria-hidden="true"><use href="#ic-sx"/></svg></button><button type="button" class="giu" title="Sposta dopo" aria-label="Sposta dopo"><svg class="ic" aria-hidden="true"><use href="#ic-dx"/></svg></button><button type="button" class="via" title="Togli dalla galleria" aria-label="Togli dalla galleria"><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg></button></div></figure>`;
   LEGA.nidi = (c) => {
+    const leggiForm = () => {
+      const N = { ...(CONT.nidi || {}) };
+      $$('section[data-id]', c).forEach((s) => {
+        const id = s.dataset.id, val = (k) => $(`[data-c="${k}"]`, s)?.value ?? '';
+        const prima = N[id] || {}, cop = $('.nido-ed__testa img', s)?.getAttribute('src');
+        N[id] = { ...prima, occhiello: val('occhiello').trim(), titolo: val('titolo').trim(), motto: val('motto').trim(), descr: val('descr').trim(),
+          dettagli: $$('[data-lista] input', s).map((i) => i.value.trim()).filter(Boolean),
+          foto: cop ? srcPulito(cop) : (prima.foto || ''),
+          galleria: $$('[data-galleria-ed] figure img', s).map((im) => srcPulito(im.getAttribute('src'))) };
+      });
+      return N;
+    };
+    if (VERO) salvaPagina = async () => {
+      const N = leggiForm();
+      if (N.nido3?.svelato) { const r = await db().from('nidi').update({ nome: N.nido3.occhiello || 'Nido 3', foto: N.nido3.foto || null }).eq('id', 'nido3'); if (r.error) throw r.error; }
+      await salvaContenuto('nidi', N);
+    };
     c.addEventListener('input', (e) => { const s = e.target.closest('[data-id]'); if (s) segna('nido-' + s.dataset.id + '-' + (e.target.dataset.c || 'lista'), 'nido'); });
     c.addEventListener('click', (e) => {
       const s = e.target.closest('[data-id]'); if (!s) return; const k = 'nido-' + s.dataset.id;
@@ -622,16 +662,26 @@
         conferma(svelato
           ? { titolo: 'Vuoi nascondere di nuovo il Nido 3?', testo: 'Sul sito tornerà “in arrivo”, con la scritta Presto, e non si potrà più prenotare.', si: 'Sì, nascondilo' }
           : { titolo: 'Sei sicura di svelare il nido segreto?', testo: 'Il Nido 3 comparirà sul sito come gli altri: foto, galleria e prenotazione nel calendario. Controlla prima che foto e testi siano pronti.', si: 'Sì, rivelalo', festa: true },
-        () => {
-          const on = !svelato; s.classList.toggle('is-pubblico', on);
+        async () => {
+          const on = !svelato;
+          if (VERO) {
+            /* nel gestionale vero: si salvano anche testi e foto scritti nella pagina, poi il nido diventa visibile e prenotabile */
+            try {
+              const N = leggiForm(); N.nido3 = { ...N.nido3, svelato: on };
+              const r = await db().from('nidi').update({ visibile: on, nome: N.nido3.occhiello || 'Nido 3', foto: N.nido3.foto || null }).eq('id', 'nido3'); if (r.error) throw r.error;
+              await salvaContenuto('nidi', N); await caricaVeri(); modifiche.clear(); aggiornaBarra();
+            } catch (err) { avviso('Non salvato: ' + (err?.message || 'errore di connessione')); return; }
+          }
+          s.classList.toggle('is-pubblico', on);
           $('[data-stato-titolo]', s).textContent = on ? 'Rivelato' : 'Ancora segreto';
           $('[data-stato-testo]', s).textContent = on ? 'Il Nido 3 è visibile sul sito come gli altri nidi e si può prenotare.' : 'Sul sito si vede come “in arrivo”, con la scritta Presto e qualche indizio. Non si può ancora prenotare.';
           riv.textContent = on ? 'Nascondi di nuovo' : 'Rivela il nido segreto'; riv.classList.toggle('btn--pieno', !on);
-          segna('nido3-rivela', 'nido'); avviso(on ? 'Nido segreto rivelato (anteprima: il sito vero non cambia)' : 'Nido 3 di nuovo segreto');
+          if (VERO) avviso(on ? 'Nido 3 rivelato: ora è sul sito e si può prenotare' : 'Nido 3 di nuovo segreto sul sito');
+          else { segna('nido3-rivela', 'nido'); avviso(on ? 'Nido segreto rivelato (anteprima: il sito vero non cambia)' : 'Nido 3 di nuovo segreto'); }
         });
         return;
       }
-      if (e.target.closest('[data-sost-cop]')) scegliFoto((url) => { const seg = $('.foto-segreta', s); if (seg) seg.outerHTML = `<img src="${url}" alt="">`; $('.nido-ed__testa img', s).src = url; segna(k + '-foto', 'nido'); avviso('Foto principale cambiata'); });
+      if (e.target.closest('[data-sost-cop]')) scegliFoto((url) => { const seg = $('.foto-segreta', s); if (seg) seg.outerHTML = `<img src="${esc(url)}" alt="">`; $('.nido-ed__testa img', s).setAttribute('src', url); segna(k + '-foto', 'nido'); avviso('Foto principale cambiata: ricordati di salvare'); });
     });
   };
 
@@ -707,7 +757,14 @@
       if (e.target.closest(agg)) { $(lista, c).insertAdjacentHTML('beforeend', nuova()); const u = $(lista + ' > li:last-child', c); u.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('input, textarea', u).focus(); segna(chiave, chiave); }
     });
   };
-  LEGA.domande = (c) => listaOrdinabile(c, '#faqEd', '#aggFaq', () => rigaFaq('', ''), 'domande');
+  LEGA.domande = (c) => {
+    listaOrdinabile(c, '#faqEd', '#aggFaq', () => rigaFaq('', ''), 'domande');
+    if (VERO) salvaPagina = async () => {
+      const L = $$('#faqEd > li', c).map((li) => ({ d: $('input', li).value.trim(), r: $('textarea', li).value.trim() })).filter((x) => x.d && x.r);
+      if (!L.length) throw new Error('serve almeno una domanda con la sua risposta');
+      await salvaContenuto('domande', L);
+    };
+  };
 
   /* RECENSIONI */
   PAGINE.recensioni = () => {
@@ -715,52 +772,80 @@
     return `<section class="riquadro"><p class="aiuto">Le recensioni che scorrono sul sito. Puoi copiarle da Airbnb o Booking.</p><ol class="faq-ed rec-ed" id="recEd">${rec.map((r) => rigaRec(r)).join('')}</ol><button type="button" class="aggiungi" id="aggRec">+ Aggiungi una recensione</button></section>`;
   };
   const rigaRec = (r) => `<li><div class="faq-ed__campi"><label class="campo"><span>Cosa ha scritto</span><textarea rows="3">${esc(r.t)}</textarea></label><div class="tre-campi"><label class="campo"><span>Nome</span><input value="${esc(r.n)}"></label><label class="campo"><span>Quando</span><input value="${esc(r.q)}" placeholder="Es. agosto 2026"></label><label class="campo"><span>Nido</span><select>${['Skyroom', 'Starsbox'].map((x) => `<option${x === r.nido ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div></div><div class="ordina"><button type="button" class="su" aria-label="Sposta su"><svg class="ic" aria-hidden="true"><use href="#ic-su"/></svg></button><button type="button" class="giu" aria-label="Sposta giù"><svg class="ic" aria-hidden="true"><use href="#ic-giu"/></svg></button><button type="button" class="via" aria-label="Togli"><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg></button></div></li>`;
-  LEGA.recensioni = (c) => { listaOrdinabile(c, '#recEd', '#aggRec', () => rigaRec({ t: '', n: '', q: '', nido: 'Skyroom' }), 'recensioni'); c.addEventListener('change', () => segna('recensioni', 'recensioni')); };
+  LEGA.recensioni = (c) => {
+    listaOrdinabile(c, '#recEd', '#aggRec', () => rigaRec({ t: '', n: '', q: '', nido: 'Skyroom' }), 'recensioni'); c.addEventListener('change', () => segna('recensioni', 'recensioni'));
+    if (VERO) salvaPagina = async () => {
+      const L = $$('#recEd > li', c).map((li) => { const i = $$('input', li); return { t: $('textarea', li).value.trim(), n: i[0].value.trim(), q: i[1].value.trim(), nido: $('select', li).value }; }).filter((x) => x.t && x.n);
+      if (!L.length) throw new Error('serve almeno una recensione con testo e nome');
+      await salvaContenuto('recensioni', L);
+    };
+  };
 
   /* LIBRERIA FOTO */
   PAGINE.foto = () => {
     const usi = new Map();
     const aggiungi = (src, dove) => { if (!src || /logo|favicon/.test(src)) return; if (!usi.has(src)) usi.set(src, new Set()); usi.get(src).add(dove); };
     SEZIONI.forEach(([sel, nome]) => { const s = $(sel, SITO); if (!s) return; $$('img', s).forEach((im) => aggiungi(im.getAttribute('src'), nome)); $$('[data-galleria]', s).forEach((g) => g.dataset.galleria.split(',').forEach((f) => aggiungi(f, 'Galleria ' + (g.dataset.nome || '').replace(/^(il|la) /, '')))); });
+    const sost = CONT.libreria || {};
     return `<section class="riquadro"><div class="riquadro__testa"><p class="aiuto">${usi.size} foto usate nel sito. Sotto ognuna vedi dove compare. Cambiandola qui, cambia ovunque.</p><button type="button" class="btn btn--pieno" id="caricaFoto">+ Carica nuove foto</button></div>
-      <div class="libreria">${[...usi].map(([src, dove]) => `<figure><img src="../${esc(src.split('?')[0])}" alt="" loading="lazy"><figcaption><b>${esc(src.split('/').pop().split('?')[0])}</b><span>${[...dove].join(' · ')}</span><button type="button" class="btn btn--piccolo" data-sost>Sostituisci</button></figcaption></figure>`).join('')}</div></section>`;
+      <div class="libreria">${[...usi].map(([src, dove]) => `<figure data-src="${esc(Object.keys(sost).find((k) => sost[k] === src) || src.split('?')[0])}"><img src="${esc(urlFoto(src.split('?')[0]))}" alt="" loading="lazy"><figcaption><b>${esc(src.split('/').pop().split('?')[0])}</b><span>${[...dove].join(' · ')}</span><button type="button" class="btn btn--piccolo" data-sost>Sostituisci</button></figcaption></figure>`).join('')}</div></section>`;
   };
-  LEGA.foto = (c) => c.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-sost]'); if (b) { const fig = b.closest('figure'); scegliFoto((url) => { $('img', fig).src = url; segna('libreria-' + $('b', fig).textContent, 'foto'); avviso('Foto sostituita in tutto il sito (anteprima)'); }); return; }
-    if (e.target.closest('#caricaFoto')) scegliFoto((url) => { $('.libreria', c).insertAdjacentHTML('afterbegin', `<figure><img src="${url}" alt=""><figcaption><b>Nuova foto</b><span>Non ancora usata: aggiungila a un nido o a una sezione</span></figcaption></figure>`); segna('libreria-nuova-' + Math.random(), 'foto'); avviso('Foto caricata'); });
-  });
+  const daSostituire = new Map();
+  LEGA.foto = (c) => {
+    daSostituire.clear();
+    if (VERO) salvaPagina = async () => { const M = { ...(CONT.libreria || {}) }; daSostituire.forEach((n, v) => { M[v] = n; }); await salvaContenuto('libreria', M); };
+    c.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sost]'); if (b) { const fig = b.closest('figure'); scegliFoto((url) => { $('img', fig).src = url; daSostituire.set(fig.dataset.src, url); segna('libreria-' + fig.dataset.src, 'foto'); avviso(VERO ? 'Foto pronta: premi Salva e cambia in tutto il sito' : 'Foto sostituita in tutto il sito (anteprima)'); }); return; }
+    if (e.target.closest('#caricaFoto')) scegliFoto((url) => { $('.libreria', c).insertAdjacentHTML('afterbegin', `<figure><img src="${esc(url)}" alt=""><figcaption><b>Nuova foto</b><span>Non ancora usata: aggiungila a un nido o a una sezione</span></figcaption></figure>`); avviso('Foto caricata'); });
+    });
+  };
 
   /* CONTATTI E IMPOSTAZIONI */
   PAGINE.impostazioni = () => {
     const href = (re) => $$('a[href]', SITO).map((a) => a.getAttribute('href')).find((h) => re.test(h)) || '';
     const wa = (href(/wa\.me\/\d+/).match(/wa\.me\/(\d+)/) || [])[1] || '', tel = href(/^tel:/).replace('tel:', ''), mail = href(/^mailto:[^?]*ilnido/).replace('mailto:', '').split('?')[0], ig = href(/instagram\.com/);
-    const dd = (t) => $$('.prenota__info div', SITO).find((d) => $('dt', d)?.textContent.trim() === t)?.querySelector('dd')?.textContent.trim() || '';
+    const dd = (t) => { const d = $$('.prenota__info div', SITO).find((x) => $('dt', x)?.textContent.trim() === t)?.querySelector('dd'); return d ? aTesto(d).testo : ''; };
     return `
     <section class="riquadro"><h2>Contatti</h2><p class="aiuto">Cambiandoli qui, si aggiornano tutti i bottoni del sito (WhatsApp, chiama, email).</p>
       <div class="due-campi">
-        <label class="campo"><span>WhatsApp</span><input value="+${esc(wa)}"></label>
-        <label class="campo"><span>Telefono</span><input value="${esc(tel)}"></label>
-        <label class="campo"><span>Email</span><input type="email" value="${esc(mail)}"></label>
-        <label class="campo"><span>Instagram</span><input value="${esc(ig)}"></label>
+        <label class="campo"><span>WhatsApp</span><input value="+${esc(wa)}" data-c="whatsapp"></label>
+        <label class="campo"><span>Telefono</span><input value="${esc(tel)}" data-c="telefono"></label>
+        <label class="campo"><span>Email</span><input type="email" value="${esc(mail)}" data-c="email"></label>
+        <label class="campo"><span>Instagram</span><input value="${esc(ig)}" data-c="instagram"></label>
       </div>
     </section>
     <section class="riquadro"><h2>Dove e quando</h2>
-      <label class="campo"><span>Indirizzo e indicazioni</span><textarea rows="3">${esc(dd('Dove'))}</textarea></label>
-      <label class="campo"><span>Orari di check-in e check-out</span><textarea rows="3">${esc(dd('Orari'))}</textarea></label>
-      <label class="campo"><span>Pagamento</span><textarea rows="3">${esc(dd('Pagamento'))}</textarea></label>
+      <label class="campo"><span>Indirizzo e indicazioni</span><textarea rows="3" data-c="dove">${esc(dd('Dove'))}</textarea></label>
+      <label class="campo"><span>Orari di check-in e check-out</span><textarea rows="3" data-c="orari">${esc(dd('Orari'))}</textarea></label>
+      <label class="campo"><span>Pagamento</span><textarea rows="3" data-c="pagamento">${esc(dd('Pagamento'))}</textarea></label>
     </section>
     <section class="riquadro"><h2>Il tuo accesso</h2>
-      <div class="due-campi"><label class="campo"><span>Nome utente</span><input value="federica" autocomplete="off"></label><label class="campo"><span>Nuova password</span><input type="password" placeholder="Lascia vuoto per non cambiarla" autocomplete="new-password"></label></div>
-      <p class="aiuto">Nell’anteprima la password non si può cambiare davvero.</p>
+      ${VERO ? `<p class="aiuto">Entri con ${esc(UTENTE?.email || '')}.</p><button type="button" class="btn" id="cambiaPass">Cambia la password</button>` : `<div class="due-campi"><label class="campo"><span>Nome utente</span><input value="federica" autocomplete="off"></label><label class="campo"><span>Nuova password</span><input type="password" placeholder="Lascia vuoto per non cambiarla" autocomplete="new-password"></label></div>
+      <p class="aiuto">Nell’anteprima la password non si può cambiare davvero.</p>`}
       <button type="button" class="btn" id="rivediTour"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg> Rivedi il tutorial</button>
     </section>`;
   };
-  LEGA.impostazioni = (c) => { c.addEventListener('input', () => segna('impostazioni', 'impostazioni')); $('#rivediTour', c).addEventListener('click', () => tour.apri()); };
+  LEGA.impostazioni = (c) => {
+    c.addEventListener('input', (e) => { if (e.target.dataset.c || !VERO) segna('impostazioni', 'impostazioni'); });
+    $('#rivediTour', c).addEventListener('click', () => tour.apri());
+    $('#cambiaPass', c)?.addEventListener('click', chiediPassword);
+    if (VERO) salvaPagina = async () => {
+      const C = Object.fromEntries($$('[data-c]', c).map((i) => [i.dataset.c, i.value.trim()]));
+      if (C.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(C.email)) throw new Error('l’email non sembra giusta');
+      if (C.whatsapp.replace(/\D/g, '').length < 8) throw new Error('controlla il numero di WhatsApp (con il prefisso, es. +39)');
+      await salvaContenuto('contatti', C);
+    };
+  };
 
   /* ── scelta di una foto dal dispositivo (resta nel browser: nell'anteprima non viene caricata da nessuna parte) ── */
   let quandoScelta = null;
   const scegliFoto = (fn) => { quandoScelta = fn; $('#sceltaFoto').value = ''; $('#sceltaFoto').click(); };
-  $('#sceltaFoto').addEventListener('change', (e) => { const f = e.target.files[0]; if (f && quandoScelta) quandoScelta(URL.createObjectURL(f)); quandoScelta = null; });
+  $('#sceltaFoto').addEventListener('change', async (e) => {
+    const f = e.target.files[0], fn = quandoScelta; quandoScelta = null; if (!f || !fn) return;
+    if (!VERO) { fn(URL.createObjectURL(f)); return; }
+    avviso('Carico la foto…');
+    try { fn(await caricaFoto(f)); } catch (err) { avviso('Foto non caricata: ' + (err?.message || 'controlla la connessione')); }
+  });
 
   /* ── finestra (per aggiungere una prenotazione) ── */
   function conferma(o, fatto) {
