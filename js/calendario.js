@@ -249,7 +249,7 @@
     const codice = vera?.codice || `${nd.nome.slice(0, 2).toUpperCase()}-${iso(inizio).slice(2).replace(/-/g, '')}-${String(Math.floor(100 + Math.random() * 900))}`;
     const totale = vera ? Number(vera.totale) : ultimo.totale;
     const nota = box.querySelector('[data-cal-fatto-nota]');
-    if (nota) nota.textContent = vera ? 'Prenotazione di prova: nessun pagamento richiesto. È stata salvata davvero e Federica la vede nel gestionale.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
+    if (nota) nota.textContent = vera ? 'Prenotazione di prova.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
     const scelti = DATI.extra.filter((e) => extra.has(e.id));
     /* il riepilogo come un biglietto: il nido con la sua foto, poi arrivo, partenza e totale */
     const giorno = (d) => `<b>${d.getUTCDate()} ${MESI[d.getUTCMonth()]}</b><small>${GIORNI_LUNGHI[d.getUTCDay()]}</small>`;
