@@ -24,14 +24,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Big+Shoulders+Display:wght@300;400&family=Albert+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=2026112438">
+  <link rel="stylesheet" href="css/style.css?v=2026113002">
   <script>if ('scrollRestoration' in history) history.scrollRestoration = 'manual';</script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.4/dist/lenis.min.js"></script>
   <script src="js/main.js?v=2026112425" defer></script>
   <script src="js/dati-nido.js?v=2026113001" defer></script>
-  <script src="js/calendario.js?v=2026113001" defer></script>
+  <script src="js/calendario.js?v=2026113002" defer></script>
 </head>
 <body>
 
@@ -613,7 +613,7 @@
         <div class="cal-fatto__dettagli" data-cal-fatto-dettagli></div>
         <p class="cal-fatto__nota">Riceverai la conferma via mail, con tutte le indicazioni per arrivare.</p>
         <button type="button" class="bottone bottone--pieno bottone--grande" data-cal-chiudi>Torna al sito</button>
-        <p class="cal-fatto__anteprima">Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.</p>
+        <p class="cal-fatto__anteprima" data-cal-fatto-nota>Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.</p>
       </div>
     </div>
     <div class="calendario" id="calendario" data-calendario>
@@ -654,6 +654,18 @@
           <p class="calendario__sotto">Aggiungi le coccole</p>
           <div class="calendario__extra"></div>
           <div class="calendario__totale"><span>Totale indicativo</span><strong data-cal-totale>—</strong></div>
+          <form class="calendario__dati" data-cal-dati novalidate>
+            <button type="button" class="calendario__torna" data-cal-torna-coccole><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Coccole</button>
+            <p class="calendario__sotto">I tuoi dati</p>
+            <label class="campo-cal"><span>Nome e cognome</span><input name="nome" autocomplete="name" required></label>
+            <div class="campo-cal__due">
+              <label class="campo-cal"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
+              <label class="campo-cal"><span>Telefono</span><input name="telefono" type="tel" autocomplete="tel" required></label>
+            </div>
+            <label class="campo-cal"><span>Note (allergie, orario di arrivo…)</span><input name="note" autocomplete="off"></label>
+            <label class="spunta spunta--condizioni"><input type="checkbox" name="condizioni"><span class="spunta__casella" aria-hidden="true"></span><span class="spunta__nome">Accetto le condizioni: cancellazione gratuita fino a 5 giorni prima del check-in.</span></label>
+            <p class="calendario__errore-dati" data-cal-errore hidden></p>
+          </form>
           <div class="calendario__azioni">
             <button type="button" class="bottone bottone--pieno bottone--grande" data-cal-prenota aria-disabled="true">Prenota</button>
           </div>

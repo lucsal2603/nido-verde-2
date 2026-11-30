@@ -1,6 +1,6 @@
 {
- "esempio": true,
- "nota": "Date di esempio. Quando il calendario sarà collegato al gestionale questo file verrà sostituito dai dati veri (stesso formato).",
+ "esempio": false,
+ "nota": "File di riserva: si usa solo se il database del Nido non risponde. Nessuna data di esempio.",
  "stagione": {
   "apertura": "03-01",
   "chiusura": "10-31"
@@ -35,45 +35,13 @@
   "skyroom": {
    "nome": "Skyroom",
    "sottotitolo": "Nido 1",
-   "occupate": [
-    "2027-03-06",
-    "2027-03-13",
-    "2027-03-14",
-    "2027-03-27",
-    "2027-04-03",
-    "2027-04-04",
-    "2027-04-24",
-    "2027-04-25",
-    "2027-05-01",
-    "2027-05-15",
-    "2027-05-16",
-    "2027-05-29",
-    "2027-05-30",
-    "2027-06-12",
-    "2027-06-26",
-    "2027-06-27"
-   ],
+   "occupate": [],
    "foto": "img/skyroom-fronte.webp"
   },
   "starsbox": {
    "nome": "Starsbox",
    "sottotitolo": "Nido 2",
-   "occupate": [
-    "2027-03-05",
-    "2027-03-06",
-    "2027-03-20",
-    "2027-04-02",
-    "2027-04-03",
-    "2027-04-04",
-    "2027-04-17",
-    "2027-05-08",
-    "2027-05-09",
-    "2027-05-22",
-    "2027-06-05",
-    "2027-06-06",
-    "2027-06-19",
-    "2027-06-20"
-   ],
+   "occupate": [],
    "foto": "img/starsbox-aperta.webp"
   }
  }

@@ -130,7 +130,7 @@
     q('[data-cal-barra]').textContent = pronto ? `${breve(inizio)} → ${breve(fine)} · ${n.length} ${n.length === 1 ? 'notte' : 'notti'}` : (inizio ? 'Ora scegli la partenza' : 'Scegli arrivo e partenza');
     q('[data-cal-barra-totale]').textContent = pronto ? `${soggiorno + ex} €` : '';
     q('[data-cal-avanti]').setAttribute('aria-disabled', String(!pronto));
-    if (!pronto) radice.classList.remove('is-riepilogo');
+    if (!pronto) { radice.classList.remove('is-riepilogo'); esciDati(); }
     q('[data-cal-prenota]').setAttribute('aria-disabled', String(!pronto));
     ultimo = { n: n.length, totale: soggiorno + ex };
     q('.calendario__aiuto').textContent = !inizio ? 'Tocca il giorno di arrivo.' : !fine ? 'Ora tocca il giorno di partenza.' : 'Perfetto! Ora manda la richiesta.';
@@ -181,8 +181,10 @@
       const pr = e.target.closest('[data-cal-prenota]');
       if (pr) {
         if (pr.getAttribute('aria-disabled') === 'true') { q('.calendario__aiuto').classList.remove('is-avviso'); void q('.calendario__aiuto').offsetWidth; q('.calendario__aiuto').classList.add('is-avviso'); return; }
-        prenota(); return;
+        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); pr.textContent = 'Conferma la prenotazione'; setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
+        invia(pr); return;
       }
+      if (e.target.closest('[data-cal-torna-coccole]')) { esciDati(); return; }
     });
     q('[data-cal-prima]').addEventListener('click', () => { primoMese = D(primoMese.getUTCFullYear(), primoMese.getUTCMonth() - 1, 1); disegnaMesi(); });
     q('[data-cal-dopo]').addEventListener('click', () => { primoMese = D(primoMese.getUTCFullYear(), primoMese.getUTCMonth() + 1, 1); disegnaMesi(); });
@@ -198,12 +200,55 @@
     radice.classList.add('is-pronto'); adatta();
   }
 
-  /* ── per ora la prenotazione è simulata: un'animazione di conferma. Qui arriverà la chiamata al gestionale e il pagamento ── */
-  function prenota() {
+  const esciDati = () => { radice.classList.remove('is-dati'); const b = q('[data-cal-prenota]'); if (b) b.textContent = 'Prenota'; const er = q('[data-cal-errore]'); if (er) er.hidden = true; };
+  const MESSAGGI = {
+    DATE_OCCUPATE: 'Qualcuno ha appena prenotato una di queste notti: scegli altre date.',
+    FUORI_STAGIONE: 'Una delle notti è fuori stagione: il Nido è aperto dal 1° marzo al 31 ottobre.',
+    NOTTI_MINIME: 'Il soggiorno è troppo corto per queste date.',
+    TROPPO_TARDI: 'Per queste date è troppo tardi per prenotare online: scrivi a Federica.',
+    TROPPO_PRESTO: 'Queste date non sono ancora prenotabili.',
+    DATI_MANCANTI: 'Controlla nome ed email.',
+    NIDO_NON_DISPONIBILE: 'Questo nido non è prenotabile.'
+  };
+  /* ── prenotazione dal sito: salvata nel database del Nido (per ora senza pagamento, come prova) ── */
+  async function invia(bottone) {
+    const f = q('[data-cal-dati]'), er = q('[data-cal-errore]');
+    const errore = (t) => { er.textContent = t; er.hidden = false; };
+    const nome = f.nome.value.trim(), email = f.email.value.trim(), tel = f.telefono.value.trim();
+    if (!nome) return errore('Scrivi nome e cognome.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return errore('Controlla l’email: serve per mandarti la conferma.');
+    if (tel.replace(/\D/g, '').length < 6) return errore('Scrivi un numero di telefono, serve a Federica per contattarti.');
+    if (!f.condizioni.checked) return errore('Per prenotare devi accettare le condizioni.');
+    er.hidden = true;
+    if (!window.NIDO_DB || DATI.esempio) { prenota(null); return; }   /* senza database resta la simulazione */
+    bottone.setAttribute('aria-disabled', 'true'); const testo = bottone.textContent; bottone.textContent = 'Un attimo…';
+    try {
+      const { url, chiave } = window.NIDO_DB;
+      const r = await fetch(`${url}/rest/v1/rpc/prenota`, { method: 'POST', headers: { apikey: chiave, Authorization: `Bearer ${chiave}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_nido: nido, p_arrivo: iso(inizio), p_partenza: iso(fine), p_nome: nome, p_email: email, p_telefono: tel, p_persone: 2, p_extra: [...extra],
+          p_note: ['Prenotazione di prova dal sito', f.note.value.trim()].filter(Boolean).join(' · ') }) });
+      const d = await r.json();
+      if (!r.ok) {
+        errore(MESSAGGI[d.message] || 'Non è stato possibile prenotare. Riprova o scrivi a Federica.');
+        if (d.message === 'DATE_OCCUPATE') window.NIDO_DB.disponibilita().then((nuovi) => { DATI.nidi = nuovi.nidi; disegnaMesi(); }).catch(() => {});
+        return;
+      }
+      prenota(d);
+      /* le notti appena prese diventano subito occupate nel calendario */
+      for (let x = inizio; x < fine; x = piu(x, 1)) DATI.nidi[nido].occupate.push(iso(x));
+    } catch (e) { errore('Connessione non riuscita: riprova tra un attimo.'); }
+    finally { bottone.setAttribute('aria-disabled', 'false'); bottone.textContent = testo; }
+  }
+
+  /* ── la conferma: animazione con il biglietto della prenotazione ── un'animazione di conferma. Qui arriverà la chiamata al gestionale e il pagamento ── */
+  function prenota(vera) {
     const box = document.querySelector('[data-cal-fatto]'); if (!box) return;
     const nd = DATI.nidi[nido];
     /* numero di prenotazione (per ora inventato; poi lo darà il gestionale): iniziale del nido, data di arrivo e 3 cifre */
-    const codice = `${nd.nome.slice(0, 2).toUpperCase()}-${iso(inizio).slice(2).replace(/-/g, '')}-${String(Math.floor(100 + Math.random() * 900))}`;
+    const codice = vera?.codice || `${nd.nome.slice(0, 2).toUpperCase()}-${iso(inizio).slice(2).replace(/-/g, '')}-${String(Math.floor(100 + Math.random() * 900))}`;
+    const totale = vera ? Number(vera.totale) : ultimo.totale;
+    const nota = box.querySelector('[data-cal-fatto-nota]');
+    if (nota) nota.textContent = vera ? 'Prenotazione di prova: nessun pagamento richiesto. È stata salvata davvero e Federica la vede nel gestionale.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
     const scelti = DATI.extra.filter((e) => extra.has(e.id));
     /* il riepilogo come un biglietto: il nido con la sua foto, poi arrivo, partenza e totale */
     const giorno = (d) => `<b>${d.getUTCDate()} ${MESI[d.getUTCMonth()]}</b><small>${GIORNI_LUNGHI[d.getUTCDay()]}</small>`;
@@ -212,7 +257,7 @@
       <div class="cf-biglietto__righe">
         <div><span>Arrivo</span>${giorno(inizio)}</div>
         <div><span>Partenza</span>${giorno(fine)}</div>
-        <div><span>${ultimo.n} ${ultimo.n === 1 ? 'notte' : 'notti'}</span><b>${ultimo.totale} €</b><small>totale</small></div>
+        <div><span>${ultimo.n} ${ultimo.n === 1 ? 'notte' : 'notti'}</span><b>${totale} €</b><small>totale</small></div>
       </div>
       <div class="cf-biglietto__piede">
         <div class="cf-biglietto__codice"><span>N° prenotazione</span><b>${codice}</b></div>
@@ -238,6 +283,7 @@
     const box = document.querySelector('[data-cal-fatto]'); if (!box || box.hidden) return;
     box.hidden = true; box.classList.remove('is-via');
     inizio = fine = null; extra.clear(); qa('.calendario__extra input').forEach((c) => { c.checked = false; });
+    esciDati(); q('[data-cal-dati]').reset();
     radice.classList.remove('is-riepilogo'); disegnaMesi(); disegnaRiepilogo();
   }
 
@@ -257,17 +303,18 @@
     const eraRiepilogo = radice.classList.contains('is-riepilogo');
     radice.classList.remove('is-riepilogo'); const h1 = altezza();
     radice.classList.add('is-riepilogo'); const h2 = altezza();
+    const eraDati = radice.classList.contains('is-dati'); radice.classList.add('is-dati'); const h3 = altezza(); radice.classList.toggle('is-dati', eraDati);
     radice.classList.toggle('is-riepilogo', eraRiepilogo);
-    const serve = Math.max(h1, h2);
+    const serve = Math.max(h1, h2, h3);
     if (serve <= disponibile + 1) return;
     /* con lo zoom il testo può andare a capo in modo diverso: si riprova finché ci sta tutto */
     let z = Math.floor(disponibile / serve * 1000) / 1000;
     for (let k = 0; k < 8; k++) {
       radice.style.zoom = String(Math.max(.6, z));
       radice.classList.remove('is-riepilogo'); const a1 = altezza();
-      radice.classList.add('is-riepilogo'); const a2 = altezza();
+      radice.classList.add('is-riepilogo'); const a2 = altezza(); radice.classList.add('is-dati'); const a3 = altezza(); radice.classList.toggle('is-dati', eraDati);
       radice.classList.toggle('is-riepilogo', eraRiepilogo);
-      const h = Math.max(a1, a2);
+      const h = Math.max(a1, a2, a3);
       if (h <= disponibile + 1 || z <= .6) break;
       z = Math.floor(z * disponibile / h * 1000) / 1000 - .005;
     }

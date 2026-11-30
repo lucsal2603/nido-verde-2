@@ -949,3 +949,20 @@ html.is-calendario .foglia { color: var(--oliva); }
 @media (prefers-reduced-motion: reduce) {
   .cal-fatto *, .cal-fatto { animation-duration: 1ms !important; animation-delay: 0s !important; }
 }
+
+/* prenotazione: i dati dell'ospite al posto delle coccole */
+.calendario__dati { display: none; }
+.calendario.is-dati .calendario__dati { display: grid; gap: 8px; }
+.calendario.is-dati .calendario__riepilogo > .calendario__sotto, .calendario.is-dati .calendario__extra { display: none; }
+.calendario__torna { justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--oliva); font: 500 .85rem var(--sans); cursor: pointer; }
+.calendario__torna svg { width: 14px; }
+.calendario__dati .calendario__sotto { margin: 2px 0 0; }
+.campo-cal { display: grid; gap: 3px; }
+.campo-cal span { font-size: .74rem; font-weight: 500; color: var(--salvia); }
+.campo-cal input { width: 100%; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--salvia-chiara); border-radius: 10px; background: var(--bianco); font: 400 .92rem var(--sans); color: var(--inchiostro); }
+.campo-cal input:focus { outline: none; border-color: var(--oliva); box-shadow: 0 0 0 3px rgba(160, 176, 40, .22); }
+.campo-cal__due { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spunta--condizioni { grid-template-columns: 20px 1fr; font-size: .8rem; line-height: 1.35; color: var(--oliva); }
+.calendario__errore-dati { margin: 0; padding: 8px 10px; border-radius: 10px; background: #FBEDEA; color: #8A2D1F; font-size: .82rem; }
+.calendario__errore-dati[hidden] { display: none; }
+@media (max-width: 860px) { .campo-cal__due { grid-template-columns: 1fr; } }
