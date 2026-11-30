@@ -23,7 +23,7 @@ window.NIDO_DB.disponibilita = async function () {
   const I = Object.fromEntries(imp.map((x) => [x.chiave, x.valore]));
   return {
     esempio: false,
-    stagione: I.stagione, prezzi: I.prezzi, regole: I.regole,
+    stagione: I.stagione, prezzi: I.prezzi, regole: I.regole, voucher: I.voucher,
     extra: extra.map((e) => ({ id: e.id, nome: e.nome, prezzo: Number(e.prezzo) })),
     nidi: Object.fromEntries(nidi.map((n, k) => [n.id, { nome: n.nome, sottotitolo: n.sottotitolo, foto: n.foto, occupate: occupate[k] }]))
   };

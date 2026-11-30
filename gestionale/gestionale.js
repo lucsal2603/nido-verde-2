@@ -29,8 +29,17 @@
     $('#salva').disabled = !n; $('#annulla').hidden = !n;
     const c = $('#contaModifiche'); c.hidden = !n; c.textContent = n === 1 ? '1 modifica da salvare' : `${n} modifiche da salvare`;
   }
-  $('#salva').addEventListener('click', () => {
-    const n = modifiche.size; modifiche.clear(); aggiornaBarra();
+  let salvaPagina = null;   /* nelle pagine collegate al database: salva davvero */
+  $('#salva').addEventListener('click', async () => {
+    const n = modifiche.size, b = $('#salva');
+    if (VERO && salvaPagina) {
+      b.disabled = true; b.textContent = 'Salvataggio…';
+      try { await salvaPagina(); }
+      catch (err) { avviso('Non salvato: ' + (err?.message || 'errore di connessione')); b.textContent = 'Salva modifiche'; aggiornaBarra(); return; }
+      b.textContent = 'Salva modifiche'; modifiche.clear(); aggiornaBarra();
+      avviso('Salvato: il sito è già aggiornato'); vai(pagina, true); return;
+    }
+    modifiche.clear(); aggiornaBarra();
     avviso(`Salvato! ${n === 1 ? '1 modifica' : n + ' modifiche'} · anteprima: il sito vero non cambia`);
   });
   $('#annulla').addEventListener('click', () => { modifiche.clear(); aggiornaBarra(); vai(pagina, true); avviso('Modifiche annullate'); });
@@ -151,7 +160,7 @@
     ]);
     for (const r of [nidi, imp, extra, pren, conf, cal]) if (r.error) throw r.error;
     const I = Object.fromEntries(imp.data.map((x) => [x.chiave, x.valore]));
-    DATI = { esempio: false, prezzi: I.prezzi, stagione: I.stagione, regole: I.regole,
+    DATI = { esempio: false, prezzi: I.prezzi, stagione: I.stagione, regole: I.regole, voucher: I.voucher,
       extra: extra.data.filter((x) => x.attivo).map((x) => ({ id: x.id, nome: x.nome, prezzo: Number(x.prezzo) })),
       nidi: Object.fromEntries(nidi.data.filter((n) => n.visibile).map((n) => [n.id, { nome: n.nome, sottotitolo: n.sottotitolo, foto: n.foto, occupate: [] }])) };
     Object.keys(DATI.nidi).forEach((id) => { if (!chiuse[id]) chiuse[id] = new Set(); chiuse[id].clear(); });
@@ -178,7 +187,7 @@
   function vai(p, forza) {
     if (!TITOLI[p]) p = 'panoramica';
     if (p === pagina && !forza && $('#contenuto').dataset.p === p) return;
-    pagina = p; $('#contenuto').dataset.p = p;
+    pagina = p; $('#contenuto').dataset.p = p; salvaPagina = null;
     $$('#menu a').forEach((a) => a.classList.toggle('is-attiva', a.getAttribute('href') === '#' + p));
     $('#titoloPagina').textContent = TITOLI[p];
     $('#titoloOcchiello').textContent = p === 'panoramica' ? saluto() : 'Il Nido tra gli Ulivi';
@@ -628,7 +637,7 @@
 
   /* PREZZI E COCCOLE */
   PAGINE.prezzi = () => {
-    const voucher = $('#voucher', SITO)?.textContent.match(/(\d+)\s*(?:&nbsp;| |\s)?€/)?.[1] || '130';
+    const voucher = (VERO && DATI.voucher?.prezzo) || $('#voucher', SITO)?.textContent.match(/(\d+)\s*(?:&nbsp;| |\s)?€/)?.[1] || '130';
     const ape = DATI.stagione.apertura.split('-'), chi = DATI.stagione.chiusura.split('-');
     return `
     <section class="riquadro"><h2>Prezzo a notte</h2><p class="aiuto">Valgono per tutti i nidi, per due persone con la colazione.</p>
@@ -638,7 +647,7 @@
       </div>
     </section>
     <section class="riquadro"><h2>Le coccole</h2><p class="aiuto">Compaiono nel calendario quando si prenota e nella sezione “Le coccole”.</p>
-      <ul class="extra-ed" id="extraEd">${DATI.extra.map((x) => rigaExtra(x.nome, x.prezzo)).join('')}</ul>
+      <ul class="extra-ed" id="extraEd">${DATI.extra.map((x) => rigaExtra(x.nome, x.prezzo, x.id)).join('')}</ul>
       <button type="button" class="aggiungi" id="aggExtra">+ Aggiungi una coccola</button>
     </section>
     <section class="riquadro"><h2>Stagione e voucher</h2>
@@ -649,8 +658,32 @@
       </div>
     </section>`;
   };
-  const rigaExtra = (n, p) => `<li><input value="${esc(n)}" placeholder="Nome della coccola"><label class="campo--euro"><input type="number" min="0" value="${p}"><i>€</i></label><button type="button" class="via" title="Togli" aria-label="Togli"><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg></button></li>`;
+  const rigaExtra = (n, p, id = '') => `<li data-id="${esc(id)}"><input value="${esc(n)}" placeholder="Nome della coccola"><label class="campo--euro"><input type="number" min="0" value="${p}"><i>€</i></label><button type="button" class="via" title="Togli" aria-label="Togli"><svg class="ic" aria-hidden="true"><use href="#ic-x"/></svg></button></li>`;
   LEGA.prezzi = (c) => {
+    if (VERO) salvaPagina = async () => {
+      const v = (k) => $(`[data-k="${k}"]`, c).value;
+      const feriale = Number(v('feriale')), weekend = Number(v('weekend')), voucher = Number(v('voucher'));
+      if (!(feriale > 0) || !(weekend > 0)) throw new Error('i prezzi a notte devono essere maggiori di zero');
+      const ape = v('apertura').slice(5), chi = v('chiusura').slice(5);
+      if (!/^\d\d-\d\d$/.test(ape) || !/^\d\d-\d\d$/.test(chi) || ape >= chi) throw new Error('controlla le date di apertura e chiusura');
+      const righe = $$('#extraEd li', c).map((li, k) => ({ li, nome: $('input', li).value.trim(), prezzo: Number($('input[type="number"]', li).value), ordine: k + 1 })).filter((x) => x.nome);
+      if (righe.some((x) => !(x.prezzo >= 0))) throw new Error('ogni coccola deve avere un prezzo');
+      const slug = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'coccola';
+      const usati = new Set(righe.map((x) => x.li.dataset.id).filter(Boolean));
+      const nuovoId = (t) => { let id = slug(t), k = 2; while (usati.has(id)) id = slug(t) + '-' + k++; usati.add(id); return id; };
+      const extra = righe.map((x) => ({ id: x.li.dataset.id || nuovoId(x.nome), nome: x.nome, prezzo: x.prezzo, ordine: x.ordine, attivo: true }));
+      const c0 = db();
+      const r1 = await c0.from('impostazioni').upsert([
+        { chiave: 'prezzi', valore: { feriale, weekend } },
+        { chiave: 'stagione', valore: { apertura: ape, chiusura: chi } },
+        { chiave: 'voucher', valore: { prezzo: voucher } }]);
+      if (r1.error) throw r1.error;
+      if (extra.length) { const r2 = await c0.from('extra').upsert(extra); if (r2.error) throw r2.error; }
+      const tenute = extra.map((x) => x.id);
+      const tolte = DATI.extra.map((x) => x.id).filter((id) => !tenute.includes(id));
+      if (tolte.length) { const r3 = await c0.from('extra').update({ attivo: false }).in('id', tolte); if (r3.error) throw r3.error; }
+      await caricaVeri();
+    };
     c.addEventListener('input', (e) => segna('prezzi-' + (e.target.dataset.k || 'extra'), 'prezzi'));
     c.addEventListener('click', (e) => {
       if (e.target.closest('.via')) { e.target.closest('li').remove(); segna('prezzi-extra-via-' + Math.random(), 'prezzi'); }

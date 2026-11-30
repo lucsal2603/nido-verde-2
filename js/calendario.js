@@ -374,6 +374,15 @@
   /* disponibilità vera dal database del Nido; se non risponde, si usa il file di esempio e lo si dice */
   const dalFile = () => fetch(CONFIG.fonte, { cache: 'no-cache' }).then((r) => r.json());
   (window.NIDO_DB ? window.NIDO_DB.disponibilita().catch(dalFile) : dalFile())
-    .then((d) => { DATI = conNido3(d); costruisci(); })
+    .then((d) => {
+      DATI = conNido3(d); costruisci();
+      /* i prezzi scritti nelle schede dei nidi (110 / 130) vengono dal database: se Federica li cambia, cambiano anche lì */
+      if (!d.esempio && d.prezzi) document.querySelectorAll('.nido__prezzi').forEach((box) => {
+        const n = box.querySelectorAll('[data-conta]'), v = [d.prezzi.feriale, d.prezzi.weekend];
+        n.forEach((el, k) => { if (v[k] == null) return; const prima = el.dataset.conta; el.dataset.conta = v[k]; if (el.textContent.trim() === prima) el.textContent = v[k]; });
+      });
+      const pv = document.querySelector('#voucher .biglietto__prezzo');
+      if (pv && !d.esempio && d.voucher?.prezzo) pv.textContent = d.voucher.prezzo + '\u00a0€';
+    })
     .catch(() => { radice.classList.add('is-errore'); });
 })();

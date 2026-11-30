@@ -264,7 +264,7 @@
       const fine = Number(el.dataset.conta);
       if (RIDOTTO || QA) { el.textContent = fine; return; }
       const o = { v: 0 }; el.textContent = '0';
-      ST.create({ trigger: el, start: 'top 88%', once: true, onEnter: () => gsap.to(o, { v: fine, duration: 1.4, ease: 'power3.out', onUpdate: () => { el.textContent = Math.round(o.v); } }) });
+      ST.create({ trigger: el, start: 'top 88%', once: true, onEnter: () => gsap.to(o, { v: Number(el.dataset.conta) || fine, duration: 1.4, ease: 'power3.out', onUpdate: () => { el.textContent = Math.round(o.v); } }) });
     });
   }
 
