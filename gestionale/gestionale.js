@@ -15,6 +15,9 @@
   let SITO = null, DATI = null;            /* documento del sito (letto una volta) e dati del calendario */
   const modifiche = new Map();             /* chiave → descrizione: quante cose sono da salvare */
   let pagina = 'panoramica';
+  /* VERO = collegato al database del Nido con un account vero; altrimenti è la versione dimostrativa */
+  let VERO = false, sb = null, UTENTE = null, CONFLITTI = [], LETTURE = [];
+  const db = () => (sb ||= window.supabase.createClient(window.NIDO_DB.url, window.NIDO_DB.chiave));
 
   const avviso = (testo) => {
     const a = $('#avviso'); a.textContent = testo; a.classList.remove('is-via'); void a.offsetWidth; a.classList.add('is-via');
@@ -39,29 +42,95 @@
     const i = $('input[name="password"]', form), vis = i.type === 'password';
     i.type = vis ? 'text' : 'password'; e.currentTarget.textContent = vis ? 'Nascondi' : 'Mostra';
   });
-  form.addEventListener('submit', (e) => {
+  const sbagliato = (testo) => { const er = $('#accessoErrore'); er.textContent = testo || 'Email o password non corrette.'; er.hidden = false; form.classList.remove('is-errore'); void form.offsetWidth; form.classList.add('is-errore'); };
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const u = form.utente.value.trim().toLowerCase(), p = form.password.value;
-    if (u === CREDENZIALI.utente && p === CREDENZIALI.password) { sessionStorage.setItem(CHIAVE_DENTRO, '1'); entra(); }
-    else { $('#accessoErrore').hidden = false; form.classList.remove('is-errore'); void form.offsetWidth; form.classList.add('is-errore'); }
+    const u = form.utente.value.trim().toLowerCase(), p = form.password.value, b = $('button[type="submit"]', form);
+    if (u === CREDENZIALI.utente && p === CREDENZIALI.password) { sessionStorage.setItem(CHIAVE_DENTRO, 'demo'); entra(); return; }
+    if (!u.includes('@') || !window.supabase || !window.NIDO_DB) { sbagliato(); return; }
+    b.disabled = true; b.textContent = 'Accesso in corso…';
+    try {
+      const { data, error } = await db().auth.signInWithPassword({ email: u, password: p });
+      if (error) { sbagliato(); return; }
+      const { data: am } = await db().from('amministratori').select('user_id').eq('user_id', data.user.id);
+      if (!am?.length) { await db().auth.signOut(); sbagliato('Questo account non può usare il gestionale.'); return; }
+      sessionStorage.setItem(CHIAVE_DENTRO, 'vero'); VERO = true; UTENTE = data.user; entra();
+    } catch (err) { sbagliato('Connessione non riuscita: riprova tra poco.'); }
+    finally { b.disabled = false; b.textContent = 'Entra'; }
   });
   $('#esci').addEventListener('click', () => {
     if (modifiche.size && !confirm('Ci sono modifiche non salvate. Uscire lo stesso?')) return;
-    modifiche.clear(); sessionStorage.removeItem(CHIAVE_DENTRO); location.hash = ''; location.reload();
+    modifiche.clear(); sessionStorage.removeItem(CHIAVE_DENTRO);
+    const fuori = () => { location.hash = ''; location.reload(); };
+    if (VERO) db().auth.signOut().finally(fuori); else fuori();
   });
 
   async function entra() {
     $('#accesso').hidden = true; $('#app').hidden = false;
     if (!SITO) {
       $('#contenuto').innerHTML = '<p class="carica">Sto leggendo il sito…</p>';
-      const [html, dati] = await Promise.all([fetch('../index.html', { cache: 'no-cache' }).then((r) => r.text()), fetch('../dati/disponibilita.json', { cache: 'no-cache' }).then((r) => r.json())]);
-      SITO = new DOMParser().parseFromString(html, 'text/html'); DATI = dati;
-      preparaPrenotazioni();
+      const html = await fetch('../index.html', { cache: 'no-cache' }).then((r) => r.text());
+      SITO = new DOMParser().parseFromString(html, 'text/html');
+      if (VERO) { try { await caricaVeri(); } catch (err) { $('#contenuto').innerHTML = '<p class="carica">Non riesco a leggere il database: controlla la connessione e ricarica la pagina.</p>'; return; } }
+      else { DATI = await fetch('../dati/disponibilita.json', { cache: 'no-cache' }).then((r) => r.json()); preparaPrenotazioni(); }
     }
+    document.body.classList.toggle('is-vero', VERO);
+    $('.avviso-demo').textContent = VERO
+      ? 'Collegato al database del Nido: calendario e prenotazioni si salvano davvero. Testi, foto e prezzi del sito sono ancora in prova.'
+      : 'Anteprima dimostrativa: puoi provare tutto, ma le modifiche non cambiano il sito vero.';
+    if (VERO && UTENTE?.user_metadata?.cambia_password) setTimeout(chiediPassword, 600);
     vai((location.hash || '#panoramica').slice(1));
     if (!localStorage.getItem(CHIAVE_TOUR)) setTimeout(() => tour.apri(), 500);
   }
-  if (sessionStorage.getItem(CHIAVE_DENTRO)) entra();
+  if (sessionStorage.getItem(CHIAVE_DENTRO) === 'vero' && window.supabase && window.NIDO_DB) {
+    db().auth.getSession().then(({ data }) => { if (data.session) { VERO = true; UTENTE = data.session.user; entra(); } else sessionStorage.removeItem(CHIAVE_DENTRO); });
+  } else if (sessionStorage.getItem(CHIAVE_DENTRO)) entra();
+
+  /* primo accesso con password provvisoria: se ne sceglie una propria */
+  function chiediPassword() {
+    finestra('Scegli la tua password', `<p class="tenue" style="margin:0">Stai usando una password provvisoria. Scegline una tua: almeno 10 caratteri.</p>
+      <label>Nuova password<input type="password" name="p1" autocomplete="new-password" minlength="10" required></label>
+      <label>Ripetila<input type="password" name="p2" autocomplete="new-password" minlength="10" required></label>`, (f) => {
+      if (f.p1.value.length < 10) { avviso('La password deve avere almeno 10 caratteri'); return false; }
+      if (f.p1.value !== f.p2.value) { avviso('Le due password non coincidono'); return false; }
+      db().auth.updateUser({ password: f.p1.value, data: { cambia_password: false } }).then(({ error }) => avviso(error ? 'Password non cambiata: ' + error.message : 'Password cambiata'));
+      return true;
+    });
+  }
+
+  /* ── dati veri dal database ── */
+  const ETICHETTA_CANALE = { sito: 'Sito', telefono: 'Telefono', whatsapp: 'WhatsApp', email: 'Email', 'di persona': 'Di persona', airbnb: 'Airbnb', booking: 'Booking', gestionale: 'Gestionale' };
+  const CANALE_DA = { Telefono: 'telefono', WhatsApp: 'whatsapp', Airbnb: 'airbnb', Booking: 'booking', 'Di persona': 'di persona' };
+  const ETICHETTA_STATO = { confermata: 'Confermata', da_confermare: 'Da confermare', in_attesa_pagamento: 'In attesa di pagamento', annullata: 'Annullata' };
+  async function caricaVeri() {
+    const c = db();
+    const [nidi, imp, extra, pren, conf, cal] = await Promise.all([
+      c.from('nidi').select('*').order('ordine'), c.from('impostazioni').select('*'), c.from('extra').select('*').order('ordine'),
+      c.from('prenotazioni').select('*').neq('stato', 'annullata').order('arrivo'), c.from('conflitti').select('*').eq('risolto', false),
+      c.from('calendari_esterni').select('nido_id, canale, ultima_lettura, ultimo_esito')
+    ]);
+    for (const r of [nidi, imp, extra, pren, conf, cal]) if (r.error) throw r.error;
+    const I = Object.fromEntries(imp.data.map((x) => [x.chiave, x.valore]));
+    DATI = { esempio: false, prezzi: I.prezzi, stagione: I.stagione, regole: I.regole,
+      extra: extra.data.filter((x) => x.attivo).map((x) => ({ id: x.id, nome: x.nome, prezzo: Number(x.prezzo) })),
+      nidi: Object.fromEntries(nidi.data.filter((n) => n.visibile).map((n) => [n.id, { nome: n.nome, sottotitolo: n.sottotitolo, foto: n.foto, occupate: [] }])) };
+    Object.keys(DATI.nidi).forEach((id) => { if (!chiuse[id]) chiuse[id] = new Set(); chiuse[id].clear(); });
+    CHIUSURE = new Map();
+    PRENOTAZIONI = [];
+    pren.data.filter((p) => DATI.nidi[p.nido_id]).forEach((p) => {
+      if (p.tipo === 'chiusura') { for (let d = p.arrivo; d < p.partenza; d = piu(d, 1)) { chiuse[p.nido_id].add(d); CHIUSURE.set(p.nido_id + d, p); } return; }
+      const link = (p.note || '').match(/https?:\/\/\S+/);
+      PRENOTAZIONI.push({ id: p.id, codice: p.codice, nido: p.nido_id, ospiti: p.ospite_nome || (p.canale === 'airbnb' ? 'Ospite Airbnb' : p.canale === 'booking' ? 'Ospite Booking' : 'Ospiti'),
+        arrivo: p.arrivo, partenza: p.partenza, notti: Math.round((D(p.partenza) - D(p.arrivo)) / 864e5), extra: (p.extra || []).map((x) => x.nome),
+        totale: p.totale == null ? null : Number(p.totale), canale: ETICHETTA_CANALE[p.canale] || p.canale, stato: ETICHETTA_STATO[p.stato] || p.stato, statoVero: p.stato, tipo: p.tipo,
+        link: link && link[0], telefono: p.telefono, email: p.email });
+    });
+    CONFLITTI = conf.data; LETTURE = cal.data;
+    if (!Object.keys(DATI.nidi).includes(calNido)) calNido = Object.keys(DATI.nidi)[0];
+    const oggi = new Date().toISOString().slice(0, 7);
+    calMese = PRENOTAZIONI.find((p) => p.partenza >= new Date().toISOString().slice(0, 10))?.arrivo.slice(0, 7) || oggi;
+  }
+  const erroreDb = (err) => err?.code === '23P01' ? 'Quelle notti sono già occupate: nessuna modifica salvata' : 'Non salvato: ' + (err?.message || 'errore di connessione');
 
   /* ── navigazione ── */
   const TITOLI = { panoramica: 'Panoramica', prenotazioni: 'Calendario e prenotazioni', pagine: 'Testi e foto del sito', nidi: 'I nidi', prezzi: 'Prezzi e coccole', domande: 'Domande frequenti', recensioni: 'Recensioni', foto: 'Libreria foto', impostazioni: 'Contatti e impostazioni' };
@@ -78,7 +147,7 @@
     LEGA[p]?.(c);
     c.classList.remove('is-entra'); void c.offsetWidth; c.classList.add('is-entra');
   }
-  const saluto = () => { const h = new Date().getHours(); return (h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera') + ' Federica'; };
+  const saluto = () => { const h = new Date().getHours(); return (h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera') + ' ' + (UTENTE?.user_metadata?.nome || 'Federica'); };
   $('#barraMenu').addEventListener('click', () => document.body.classList.toggle('menu-aperto'));
   /* toccando una voce del menu (anche quella della pagina in cui sei) il menu si chiude e si vede la pagina */
   $$('#menu a, .lato__logo').forEach((a) => a.addEventListener('click', () => { document.body.classList.remove('menu-aperto'); if (a.getAttribute('href') === location.hash) window.scrollTo({ top: 0, behavior: 'smooth' }); }));
@@ -210,13 +279,16 @@
   PAGINE.panoramica = () => {
     const oggi = new Date().toISOString().slice(0, 10);
     const prossime = PRENOTAZIONI.filter((p) => p.partenza >= oggi).slice(0, 5);
-    const notti = PRENOTAZIONI.reduce((t, p) => t + p.notti, 0), incasso = PRENOTAZIONI.reduce((t, p) => t + p.totale, 0);
+    const notti = PRENOTAZIONI.reduce((t, p) => t + p.notti, 0), incasso = PRENOTAZIONI.reduce((t, p) => t + (p.totale || 0), 0);
     const daConf = PRENOTAZIONI.filter((p) => p.stato === 'Da confermare').length;
-    return `
+    const ultima = LETTURE.map((l) => l.ultima_lettura).filter(Boolean).sort().pop();
+    const fasciaVero = VERO ? `${CONFLITTI.length ? `<section class="riquadro riquadro--allerta"><h2>Attenzione: ${CONFLITTI.length === 1 ? 'una prenotazione' : CONFLITTI.length + ' prenotazioni'} da controllare</h2>${CONFLITTI.map((x) => `<p>${esc(DATI.nidi[x.nido_id]?.nome || x.nido_id)}: ${x.canale} ha una prenotazione dal ${breve(x.arrivo)} al ${breve(x.partenza)}, ma quelle notti risultano già prese sul sito.</p>`).join('')}</section>` : ''}
+      <p class="sincro"><span class="sincro__punto"></span>Airbnb collegato${ultima ? ` · ultimo controllo ${new Date(ultima).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · si aggiorna da solo ogni 10 minuti</p>` : '';
+    return `${fasciaVero}
     <div class="griglia-num">
       <div class="num"><span>Prenotazioni in arrivo</span><b>${PRENOTAZIONI.filter((p) => p.arrivo >= oggi).length}</b><small>nella prossima stagione</small></div>
       <div class="num"><span>Notti prenotate</span><b>${notti}</b><small>Skyroom e Starsbox</small></div>
-      <div class="num"><span>Incasso previsto</span><b>${incasso.toLocaleString('it-IT')} €</b><small>notti e coccole</small></div>
+      <div class="num"><span>Incasso previsto</span><b>${incasso.toLocaleString('it-IT')} €</b><small>${VERO ? 'solo prenotazioni dal sito e a mano' : 'notti e coccole'}</small></div>
       <div class="num num--evidenza"><span>Da confermare</span><b>${daConf}</b><small><a href="#prenotazioni">vai alle prenotazioni →</a></small></div>
     </div>
     <div class="due">
@@ -262,6 +334,7 @@
     </section>`;
   };
   const chiuse = { skyroom: new Set(), starsbox: new Set() };
+  let CHIUSURE = new Map();   /* nido+notte → riga del database (solo con i dati veri) */
   LEGA.prenotazioni = (c) => {
     const disegnaCal = () => {
       const [a, m] = calMese.split('-').map(Number), primo = new Date(a, m - 1, 1), giorni = new Date(a, m, 0).getDate();
@@ -279,7 +352,7 @@
       const q = $('#cerca', c).value.trim().toLowerCase(), f = $('#filtroNido', c).value;
       $('#righe', c).innerHTML = PRENOTAZIONI.filter((p) => (!f || p.nido === f) && (!q || (p.ospiti + ' ' + p.codice).toLowerCase().includes(q))).map((p, i) => `<tr>
         <td class="mono">${p.codice}</td><td><b>${esc(p.ospiti)}</b></td><td>${DATI.nidi[p.nido].nome}</td><td>${breve(p.arrivo)} → ${breve(p.partenza)}<small>${p.notti} ${p.notti === 1 ? 'notte' : 'notti'}</small></td>
-        <td>${p.extra.length ? p.extra.map((e) => `<span class="chip">${e}</span>`).join(' ') : '<span class="tenue">—</span>'}</td><td><b>${p.totale} €</b></td><td>${p.canale}</td>
+        <td>${p.extra.length ? p.extra.map((e) => `<span class="chip">${e}</span>`).join(' ') : '<span class="tenue">—</span>'}</td><td><b>${p.totale == null ? '—' : p.totale + ' €'}</b></td><td>${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${p.canale} ${'<svg class="ic" aria-hidden="true"><use href="#ic-esterno"/></svg>'}</a>` : p.canale}</td>
         <td><button type="button" class="stato ${p.stato === 'Confermata' ? 'stato--ok' : 'stato--attesa'}" data-stato="${PRENOTAZIONI.indexOf(p)}" title="Tocca per cambiare">${p.stato}</button></td></tr>`).join('') || '<tr><td colspan="8" class="tenue">Nessuna prenotazione trovata</td></tr>';
     };
     c.addEventListener('click', (e) => {
@@ -287,10 +360,29 @@
       const mm = e.target.closest('[data-mese]'); if (mm) { const [a, m] = calMese.split('-').map(Number); const d = new Date(a, m - 1 + Number(mm.dataset.mese), 1); calMese = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; disegnaCal(); return; }
       const g = e.target.closest('.cal__g'); if (g) {
         if (g.classList.contains('is-pren')) { avviso(g.title || 'Giorno prenotato'); return; }
-        const s = chiuse[calNido]; s.has(g.dataset.g) ? s.delete(g.dataset.g) : s.add(g.dataset.g);
-        segna(`chiuso-${calNido}-${g.dataset.g}`, 'date'); disegnaCal(); return;
+        const s = chiuse[calNido], d0 = g.dataset.g;
+        if (VERO) {
+          const riga = CHIUSURE.get(calNido + d0);
+          const fatto = (r) => { if (r.error) { avviso(erroreDb(r.error)); return; } caricaVeri().then(() => { disegnaCal(); avviso(riga ? 'Notte riaperta' : 'Notte chiusa: sul sito non è più prenotabile'); }); };
+          if (riga) {
+            if (riga.partenza !== piu(riga.arrivo, 1)) { avviso('Questa chiusura copre più notti: riaprila dalla lista'); return; }
+            db().from('prenotazioni').delete().eq('id', riga.id).then(fatto);
+          } else db().from('prenotazioni').insert({ nido_id: calNido, arrivo: d0, partenza: piu(d0, 1), tipo: 'chiusura', canale: 'gestionale', stato: 'confermata', note: 'Chiuso dal gestionale' }).then(fatto);
+          return;
+        }
+        s.has(d0) ? s.delete(d0) : s.add(d0);
+        segna(`chiuso-${calNido}-${d0}`, 'date'); disegnaCal(); return;
       }
-      const st = e.target.closest('[data-stato]'); if (st) { const p = PRENOTAZIONI[st.dataset.stato]; p.stato = p.stato === 'Confermata' ? 'Da confermare' : 'Confermata'; segna('stato-' + p.codice, 'stato'); disegnaRighe(); return; }
+      const st = e.target.closest('[data-stato]'); if (st) {
+        const p = PRENOTAZIONI[st.dataset.stato];
+        if (VERO) {
+          if (p.tipo === 'esterna') { avviso(`Questa prenotazione arriva da ${p.canale}: lo stato si cambia lì`); return; }
+          const nuovo = p.statoVero === 'confermata' ? 'da_confermare' : 'confermata';
+          db().from('prenotazioni').update({ stato: nuovo }).eq('id', p.id).then((r) => { if (r.error) { avviso(erroreDb(r.error)); return; } caricaVeri().then(() => { disegnaRighe(); avviso('Stato salvato'); }); });
+          return;
+        }
+        p.stato = p.stato === 'Confermata' ? 'Da confermare' : 'Confermata'; segna('stato-' + p.codice, 'stato'); disegnaRighe(); return;
+      }
       if (e.target.closest('#nuovaPren')) finestraPrenotazione(() => { disegnaCal(); disegnaRighe(); });
     });
     $('#cerca', c).addEventListener('input', disegnaRighe); $('#filtroNido', c).addEventListener('change', disegnaRighe);
@@ -313,6 +405,12 @@
       const extra = $$('input[name="extra"]:checked', f).map((x) => x.value); tot += DATI.extra.filter((x) => extra.includes(x.nome)).reduce((t, x) => t + x.prezzo, 0);
       const nd = DATI.nidi[f.nido.value];
       const p = { codice: `${nd.nome.slice(0, 2).toUpperCase()}-${a.slice(2).replace(/-/g, '')}-${100 + Math.floor(Math.random() * 900)}`, nido: f.nido.value, ospiti: f.ospiti.value.trim() || 'Ospiti', arrivo: a, partenza: b, notti, extra, totale: tot, canale: f.canale.value, stato: 'Confermata' };
+      if (VERO) {
+        db().from('prenotazioni').insert({ codice: p.codice, nido_id: p.nido, arrivo: a, partenza: b, tipo: 'prenotazione', canale: CANALE_DA[p.canale] || 'telefono', stato: 'confermata',
+          ospite_nome: p.ospiti, extra: DATI.extra.filter((x) => extra.includes(x.nome)), totale: tot })
+          .then((r) => { if (r.error) { avviso(erroreDb(r.error)); return; } calNido = p.nido; calMese = a.slice(0, 7); caricaVeri().then(() => { fatto(); avviso(`Prenotazione ${p.codice} salvata: le date ora risultano occupate anche sul sito`); }); });
+        return true;
+      }
       PRENOTAZIONI.push(p); PRENOTAZIONI.sort((x, y) => x.arrivo.localeCompare(y.arrivo)); calNido = p.nido; calMese = a.slice(0, 7);
       segna('pren-' + p.codice, 'prenotazione'); avviso(`Prenotazione ${p.codice} aggiunta: le date ora risultano occupate`); fatto(); return true;
     });

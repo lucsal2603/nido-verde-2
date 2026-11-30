@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Albert+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="gestionale.css?v=7">
+  <link rel="stylesheet" href="gestionale.css?v=8">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -45,12 +45,12 @@
     <p class="occhiello">Area riservata</p>
     <h1>Il gestionale <em>del Nido</em></h1>
     <form class="accesso__form" id="accessoForm" autocomplete="on">
-      <label>Nome utente<input name="utente" autocomplete="username" required></label>
+      <label>Email<input name="utente" autocomplete="username" required></label>
       <label>Password<span class="campo-password"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="mostra" aria-label="Mostra la password">Mostra</button></span></label>
       <p class="accesso__errore" id="accessoErrore" hidden>Nome utente o password non corretti.</p>
       <button class="btn btn--pieno btn--grande" type="submit">Entra</button>
     </form>
-    <p class="accesso__demo">Anteprima dimostrativa · utente <b>federica</b> · password <b>ulivi2027</b></p>
+    <p class="accesso__demo">Per la versione dimostrativa: utente <b>federica</b> · password <b>ulivi2027</b></p>
   </div>
 </section>
 
@@ -111,6 +111,8 @@
 <div class="avviso" id="avviso" role="status" aria-live="polite"></div>
 <input type="file" id="sceltaFoto" accept="image/*" hidden>
 
-<script src="gestionale.js?v=9"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="../js/dati-nido.js?v=2026113001"></script>
+<script src="gestionale.js?v=11"></script>
 </body>
 </html>

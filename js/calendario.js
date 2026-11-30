@@ -1,5 +1,5 @@
 /* Il Nido tra gli Ulivi: calendario della disponibilità e richiesta di prenotazione.
-   I dati arrivano da CONFIG.fonte (oggi un file statico di esempio, domani il gestionale: stesso formato).
+   I dati arrivano dal database del Nido (js/dati-nido.js); CONFIG.fonte è il file di riserva, con lo stesso formato.
    Quando ci sarà la prenotazione automatica basta cambiare CONFIG.modo e scrivere invia() per il pagamento. */
 (() => {
   const radice = document.querySelector('[data-calendario]'); if (!radice) return;
@@ -323,6 +323,9 @@
 
   /* anteprima del Nido 3 rivelato (?nido3=svelato): compare anche nel calendario */
   const conNido3 = (d) => { if (/[?&]nido3=svelato/.test(location.search) && !d.nidi.nido3) d.nidi.nido3 = { nome: 'Moonbox', sottotitolo: 'Nido 3', foto: 'img/nidi-dall-alto.webp', occupate: [] }; return d; };
-  fetch(CONFIG.fonte, { cache: 'no-cache' }).then((r) => r.json()).then((d) => { DATI = conNido3(d); costruisci(); })
+  /* disponibilità vera dal database del Nido; se non risponde, si usa il file di esempio e lo si dice */
+  const dalFile = () => fetch(CONFIG.fonte, { cache: 'no-cache' }).then((r) => r.json());
+  (window.NIDO_DB ? window.NIDO_DB.disponibilita().catch(dalFile) : dalFile())
+    .then((d) => { DATI = conNido3(d); costruisci(); })
     .catch(() => { radice.classList.add('is-errore'); });
 })();

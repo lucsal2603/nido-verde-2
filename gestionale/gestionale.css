@@ -374,3 +374,13 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 
 .rivela-azioni { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
 @media (max-width: 900px) { .rivela-azioni .btn { flex: 1; } }
+
+/* collegato al database */
+.riquadro--allerta { background: #FBEDEA; border-color: #E7B9AF; }
+.riquadro--allerta h2 { color: #8A2D1F; }
+.riquadro--allerta p { margin: 6px 0 0; }
+.sincro { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .85rem; color: var(--salvia); }
+.sincro__punto { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 4px rgba(160, 176, 40, .2); }
+body.is-vero .avviso-demo { background: rgba(63, 94, 66, .12); }
+.tabella a { color: var(--oliva); font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.tabella a .ic { width: 13px; height: 13px; }
