@@ -966,3 +966,6 @@ html.is-calendario .foglia { color: var(--oliva); }
 .calendario__errore-dati { margin: 0; padding: 8px 10px; border-radius: 10px; background: #FBEDEA; color: #8A2D1F; font-size: .82rem; }
 .calendario__errore-dati[hidden] { display: none; }
 @media (max-width: 860px) { .campo-cal__due { grid-template-columns: 1fr; } }
+.calendario.is-dati .calendario__nota, .calendario.is-dati .calendario__aiuto { display: none; }
+.calendario.is-dati .calendario__scelta div { padding: 5px 0; }
+.calendario.is-dati .calendario__totale { margin-top: 6px; padding-top: 8px; }

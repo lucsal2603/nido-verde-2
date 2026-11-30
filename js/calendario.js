@@ -193,6 +193,7 @@
     q('[data-cal-avanti]').addEventListener('click', () => { if (q('[data-cal-avanti]').getAttribute('aria-disabled') === 'true') return; radice.classList.add('is-riepilogo'); });
     q('[data-cal-indietro]').addEventListener('click', () => { radice.classList.remove('is-riepilogo'); });
     window.addEventListener('resize', () => adatta());
+    q('[data-cal-dati]').addEventListener('input', () => { q('[data-cal-errore]').hidden = true; });
     q('.calendario__extra').addEventListener('change', (e) => { const c = e.target; if (c.checked) extra.add(c.value); else extra.delete(c.value); disegnaRiepilogo(); });
     window.matchMedia('(max-width: 860px)').addEventListener('change', disegnaMesi);
     /* i bottoni "Prenota la Skyroom / la Starsbox" nelle schede portano qui con il nido già scelto */
