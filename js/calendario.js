@@ -21,7 +21,9 @@
   const iso = (d) => d.toISOString().slice(0, 10);
   const daIso = (s) => { const [a, m, g] = s.split('-').map(Number); return D(a, m - 1, g); };
   const piu = (d, n) => D(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n);
-  const oggi = (() => { const n = new Date(); return D(n.getFullYear(), n.getMonth(), n.getDate()); })();
+  /* oggi in Italia; dopo le 12:00 la notte di oggi non si prenota più online (regola di Federica) */
+  const oraItalia = (() => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value])); return { d: D(+p.year, +p.month - 1, +p.day), h: +p.hour }; } catch (e) { const n = new Date(); return { d: D(n.getFullYear(), n.getMonth(), n.getDate()), h: n.getHours() }; } })();
+  const oggi = oraItalia.h >= 12 ? D(oraItalia.d.getUTCFullYear(), oraItalia.d.getUTCMonth(), oraItalia.d.getUTCDate() + 1) : oraItalia.d;
   const breve = (d) => `${GIORNI_LUNGHI[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()} ${MESI[d.getUTCMonth()]}`;
   const lunga = (d) => `${GIORNI_LUNGHI[d.getUTCDay()]} ${d.getUTCDate()} ${MESI[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 
@@ -181,7 +183,7 @@
       const pr = e.target.closest('[data-cal-prenota]');
       if (pr) {
         if (pr.getAttribute('aria-disabled') === 'true') { q('.calendario__aiuto').classList.remove('is-avviso'); void q('.calendario__aiuto').offsetWidth; q('.calendario__aiuto').classList.add('is-avviso'); return; }
-        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); pr.textContent = 'Conferma la prenotazione'; setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
+        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } pr.textContent = 'Conferma la prenotazione'; setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
         invia(pr); return;
       }
       if (e.target.closest('[data-cal-torna-coccole]')) { esciDati(); return; }
@@ -300,7 +302,9 @@
     /* la finestra entra con un piccolo rimpicciolimento: la misura si corregge per quello */
     const altezza = () => radice.getBoundingClientRect().height * (carta.offsetWidth / (carta.getBoundingClientRect().width || carta.offsetWidth));
     radice.style.zoom = '';
-    const cs = getComputedStyle(carta.parentElement), disponibile = carta.parentElement.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const cs = getComputedStyle(carta.parentElement), cc = getComputedStyle(carta);
+    /* lo spazio vero: la finestra meno i suoi margini e meno i bordi interni della carta */
+    const disponibile = carta.parentElement.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cc.paddingTop) - parseFloat(cc.paddingBottom) - parseFloat(cc.borderTopWidth) - parseFloat(cc.borderBottomWidth);
     const eraRiepilogo = radice.classList.contains('is-riepilogo');
     radice.classList.remove('is-riepilogo'); const h1 = altezza();
     radice.classList.add('is-riepilogo'); const h2 = altezza();
