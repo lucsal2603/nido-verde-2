@@ -871,14 +871,47 @@
       <label class="campo"><span>Orari di check-in e check-out</span><textarea rows="3" data-c="orari">${esc(dd('Orari'))}</textarea></label>
       <label class="campo"><span>Pagamento</span><textarea rows="3" data-c="pagamento">${esc(dd('Pagamento'))}</textarea></label>
     </section>
+    ${VERO ? `<section class="riquadro" id="collegamenti"><h2>Collegamenti</h2>
+      <p class="aiuto">Le chiavi dei servizi collegati al sito. Si incollano qui e si salvano nel database in modo protetto: da lì non si possono più leggere, né da qui né dal sito. Non mandarle mai in chat o per email.</p>
+      ${COLLEGAMENTI.map((g) => `<div class="collega" data-gruppo="${g.id}">
+        <div class="collega__testa"><b>${g.nome}</b><span class="collega__stato" data-stato-collega>Controllo…</span></div>
+        <p class="aiuto">${g.aiuto}</p>
+        <div class="due-campi">${g.campi.map((x) => `<label class="campo"><span>${x.nome}</span><input type="password" autocomplete="off" spellcheck="false" data-chiave="${x.id}" placeholder="Incolla qui"></label>`).join('')}</div>
+        <button type="button" class="btn" data-salva-chiavi="${g.id}">Salva ${g.campi.length > 1 ? 'le chiavi' : 'la chiave'}</button>
+      </div>`).join('')}
+    </section>` : ''}
     <section class="riquadro"><h2>Il tuo accesso</h2>
       ${VERO ? `<p class="aiuto">Entri con ${esc(UTENTE?.email || '')}.</p><button type="button" class="btn" id="cambiaPass">Cambia la password</button>` : `<div class="due-campi"><label class="campo"><span>Nome utente</span><input value="federica" autocomplete="off"></label><label class="campo"><span>Nuova password</span><input type="password" placeholder="Lascia vuoto per non cambiarla" autocomplete="new-password"></label></div>
       <p class="aiuto">Nell’anteprima la password non si può cambiare davvero.</p>`}
       <button type="button" class="btn" id="rivediTour"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg> Rivedi il tutorial</button>
     </section>`;
   };
+  const COLLEGAMENTI = [
+    { id: 'smoobu', nome: 'Smoobu', aiuto: 'Su Smoobu: Impostazioni, Avanzate, API Keys, Crea API Key, con la casella “Guest Data (PII)” spuntata. Copia subito il segreto: Smoobu lo mostra una volta sola.', campi: [{ id: 'smoobu', nome: 'API Key' }, { id: 'smoobu_segreto', nome: 'API Secret' }] },
+    { id: 'stripe', nome: 'Stripe (pagamenti con carta)', aiuto: 'Su Stripe: Sviluppatori, Chiavi API, chiave segreta (comincia con sk_live).', campi: [{ id: 'stripe', nome: 'Chiave segreta' }] },
+    { id: 'resend', nome: 'Resend (email di conferma)', aiuto: 'Su Resend: API Keys, Create API Key.', campi: [{ id: 'resend', nome: 'API Key' }] }
+  ];
   LEGA.impostazioni = (c) => {
-    c.addEventListener('input', (e) => { if (e.target.dataset.c || !VERO) segna('impostazioni', 'impostazioni'); });
+    if (VERO && $('#collegamenti', c)) {
+      const stato = () => db().rpc('chiavi_salvate').then(({ data, error }) => {
+        const ci = new Set((data || []).map((x) => x.chiave));
+        COLLEGAMENTI.forEach((g) => { const el = $(`[data-gruppo="${g.id}"] [data-stato-collega]`, c); if (!el) return;
+          const tutte = g.campi.every((x) => ci.has(x.id));
+          el.textContent = error ? 'Non controllabile' : tutte ? 'Chiavi salvate' : g.campi.some((x) => ci.has(x.id)) ? 'Manca una chiave' : 'Non collegato';
+          el.classList.toggle('is-ok', !error && tutte); });
+      });
+      stato();
+      c.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-salva-chiavi]'); if (!b) return;
+        const box = b.closest('[data-gruppo]'), campi = $$('[data-chiave]', box).filter((i) => i.value.trim());
+        if (!campi.length) { avviso('Incolla prima la chiave'); return; }
+        b.disabled = true;
+        try { for (const i of campi) { const { error } = await db().rpc('salva_chiave', { p_chiave: i.dataset.chiave, p_valore: i.value.trim() }); if (error) throw error; i.value = ''; } avviso('Chiavi salvate in modo protetto'); }
+        catch (err) { avviso('Non salvata: ' + (err?.message || 'errore di connessione')); }
+        b.disabled = false; stato();
+      });
+    }
+    c.addEventListener('input', (e) => { if (e.target.dataset.chiave) return; if (e.target.dataset.c || !VERO) segna('impostazioni', 'impostazioni'); });
     $('#rivediTour', c).addEventListener('click', () => tour.apri());
     $('#cambiaPass', c)?.addEventListener('click', chiediPassword);
     if (VERO) salvaPagina = async () => {

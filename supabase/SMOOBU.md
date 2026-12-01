@@ -31,7 +31,7 @@ Postgres 16 di prova, con le migrazioni 001–005: si applica anche due volte di
    - annullata o cancellata qui → annullata su Smoobu (`DELETE`, su Smoobu resta come annullata);
    - date o Nido cambiati → annullata e ricreata (l'API di Smoobu non permette di cambiare le date);
    - solo dati dell'ospite/prezzo/nota cambiati → aggiornata (`PUT`).
-   - Le prenotazioni *in attesa di pagamento* non vengono mandate: partono quando diventano confermate.
+   - Anche le prenotazioni *in attesa di pagamento* vengono mandate: la data è tenuta per chi deve pagare.
    - Nella nota su Smoobu c'è il segno `[NV:…]` con l'id della nostra riga: serve a riconoscerla come nostra.
    - Se Smoobu rifiuta (notti già occupate là, es. Airbnb nello stesso istante) → avviso nei conflitti, nessun nuovo tentativo.
    - Errori passeggeri → nuovo tentativo dopo 2, 4, 8… minuti, fino a 8 volte (poi resta in coda con l'errore).

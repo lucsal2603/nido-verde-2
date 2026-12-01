@@ -403,3 +403,9 @@ body.is-vero .avviso-demo { background: rgba(63, 94, 66, .12); }
 .richiesta.is-occupata { opacity: .85; }
 .finestra__scrivi { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 760px) { .richiesta { grid-template-columns: 1fr; } .richiesta__azioni { justify-content: stretch; } .richiesta__azioni .btn { flex: 1; } }
+
+/* collegamenti: le chiavi di Smoobu, Stripe, Resend */
+.collega { border: 1px solid #E3E7D3; border-radius: 14px; padding: 14px 16px; margin-top: 14px; background: #fff; }
+.collega__testa { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.collega__stato { white-space: nowrap; font-size: .85rem; padding: 3px 10px; border-radius: 99px; background: #EEF0E8; color: #6B7A69; }
+.collega__stato.is-ok { background: #E5EEC4; color: #3E5C3B; }
