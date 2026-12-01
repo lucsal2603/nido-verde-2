@@ -90,7 +90,7 @@ language sql security definer set search_path = public as $$
   with nuove as (
     insert into public.smoobu_coda (prenotazione_id)
     select p.id from public.prenotazioni p
-     where p.partenza >= current_date and p.stato in ('confermata', 'da_confermare') and p.smoobu_id is null
+     where p.partenza >= current_date and p.stato in ('confermata', 'da_confermare', 'in_attesa_pagamento') and p.smoobu_id is null
        and not p.smoobu_importata and p.uid_esterno is null and p.tipo <> 'esterna'
        and p.nido_id in (select nido_id from public.smoobu_appartamenti)
     on conflict (prenotazione_id) where fatta_il is null do nothing

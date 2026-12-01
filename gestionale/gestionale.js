@@ -178,7 +178,7 @@
   /* ── dati veri dal database ── */
   const ETICHETTA_CANALE = { sito: 'Sito', telefono: 'Telefono', whatsapp: 'WhatsApp', email: 'Email', 'di persona': 'Di persona', airbnb: 'Airbnb', booking: 'Booking', gestionale: 'Gestionale' };
   const CANALE_DA = { Telefono: 'telefono', WhatsApp: 'whatsapp', Airbnb: 'airbnb', Booking: 'booking', 'Di persona': 'di persona' };
-  const ETICHETTA_STATO = { confermata: 'Confermata', da_confermare: 'Da confermare', in_attesa_pagamento: 'In attesa di pagamento', annullata: 'Annullata' };
+  const ETICHETTA_STATO = { richiesta: 'Richiesta', confermata: 'Confermata', da_confermare: 'Da confermare', in_attesa_pagamento: 'Attende il pagamento', annullata: 'Annullata' };
   async function caricaVeri() {
     const c = db();
     const [nidi, imp, extra, pren, conf, cal] = await Promise.all([
@@ -193,8 +193,10 @@
       nidi: Object.fromEntries(nidi.data.filter((n) => n.visibile).map((n) => [n.id, { nome: n.nome, sottotitolo: n.sottotitolo, foto: n.foto, occupate: [] }])) };
     Object.keys(DATI.nidi).forEach((id) => { if (!chiuse[id]) chiuse[id] = new Set(); chiuse[id].clear(); });
     CHIUSURE = new Map();
-    PRENOTAZIONI = [];
+    PRENOTAZIONI = []; RICHIESTE = [];
     pren.data.filter((p) => DATI.nidi[p.nido_id]).forEach((p) => {
+      /* le richieste dal sito non occupano il calendario: aspettano che Federica approvi la data */
+      if (p.stato === 'richiesta') { if (p.partenza >= new Date().toISOString().slice(0, 10)) RICHIESTE.push(p); return; }
       if (p.tipo === 'chiusura') { for (let d = p.arrivo; d < p.partenza; d = piu(d, 1)) { chiuse[p.nido_id].add(d); CHIUSURE.set(p.nido_id + d, p); } return; }
       const link = (p.note || '').match(/https?:\/\/\S+/);
       PRENOTAZIONI.push({ id: p.id, codice: p.codice, nido: p.nido_id, ospiti: p.ospite_nome || (p.canale === 'airbnb' ? 'Ospite Airbnb' : p.canale === 'booking' ? 'Ospite Booking' : 'Ospiti'),
@@ -234,7 +236,7 @@
   /* ── prenotazioni di esempio, ricavate dalle date occupate del calendario ── */
   const NOMI = ['Giulia e Marco', 'Sara e Luca', 'Elena e Davide', 'Chiara e Paolo', 'Marta e Andrea', 'Francesca e Simone', 'Alice e Matteo', 'Irene e Tommaso', 'Laura e Pietro', 'Anna e Giorgio', 'Valentina e Nicola', 'Silvia e Fabio', 'Martina e Riccardo', 'Federico e Camilla', 'Beatrice e Lorenzo', 'Giorgia e Stefano', 'Noemi e Alessio', 'Ilaria e Daniele'];
   const CANALI = ['Sito', 'Airbnb', 'Sito', 'Booking', 'Telefono', 'Sito'];
-  let PRENOTAZIONI = [];
+  let PRENOTAZIONI = [], RICHIESTE = [];
   const D = (s) => new Date(s + 'T12:00:00');
   const piu = (s, n) => { const d = D(s); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const breve = (s) => { const d = D(s); return `${GIORNI[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()].slice(0, 3)}`; };
@@ -337,16 +339,16 @@
     const oggi = new Date().toISOString().slice(0, 10);
     const prossime = PRENOTAZIONI.filter((p) => p.partenza >= oggi).slice(0, 5);
     const notti = PRENOTAZIONI.reduce((t, p) => t + p.notti, 0), incasso = PRENOTAZIONI.reduce((t, p) => t + (p.totale || 0), 0);
-    const daConf = PRENOTAZIONI.filter((p) => p.stato === 'Da confermare').length;
+    const daConf = VERO ? RICHIESTE.length + PRENOTAZIONI.filter((p) => ['in_attesa_pagamento', 'da_confermare'].includes(p.statoVero)).length : PRENOTAZIONI.filter((p) => p.stato === 'Da confermare').length;
     const ultima = LETTURE.map((l) => l.ultima_lettura).filter(Boolean).sort().pop();
     const fasciaVero = VERO ? `${CONFLITTI.length ? `<section class="riquadro riquadro--allerta"><h2>Attenzione: ${CONFLITTI.length === 1 ? 'una prenotazione' : CONFLITTI.length + ' prenotazioni'} da controllare</h2>${CONFLITTI.map((x) => `<p>${esc(DATI.nidi[x.nido_id]?.nome || x.nido_id)}: ${x.canale} ha una prenotazione dal ${breve(x.arrivo)} al ${breve(x.partenza)}, ma quelle notti risultano già prese sul sito.</p>`).join('')}</section>` : ''}
       <p class="sincro"><span class="sincro__punto"></span>Airbnb collegato${ultima ? ` · ultimo controllo ${new Date(ultima).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · si aggiorna da solo ogni 10 minuti</p>` : '';
-    return `${fasciaVero}
+    return `${fasciaVero}${VERO ? riquadroRichieste() : ''}
     <div class="griglia-num">
       <div class="num"><span>Prenotazioni in arrivo</span><b>${PRENOTAZIONI.filter((p) => p.arrivo >= oggi).length}</b><small>nella prossima stagione</small></div>
       <div class="num"><span>Notti prenotate</span><b>${notti}</b><small>Skyroom e Starsbox</small></div>
       <div class="num"><span>Incasso previsto</span><b>${incasso.toLocaleString('it-IT')} €</b><small>${VERO ? 'solo prenotazioni dal sito e a mano' : 'notti e coccole'}</small></div>
-      <div class="num num--evidenza"><span>Da confermare</span><b>${daConf}</b><small><a href="#prenotazioni">vai alle prenotazioni →</a></small></div>
+      <div class="num num--evidenza"><span>${VERO ? 'Da gestire' : 'Da confermare'}</span><b>${daConf}</b><small><a href="#prenotazioni">vai alle prenotazioni →</a></small></div>
     </div>
     <div class="due">
       <section class="riquadro">
@@ -368,7 +370,55 @@
       <img src="../img/coppia-tramonto.webp" alt="">
     </section>`;
   };
-  LEGA.panoramica = (c) => { $$('[data-apri-sezione]', c).forEach((a) => a.addEventListener('click', () => { sezioneDaAprire = a.dataset.apriSezione; })); };
+  /* le richieste arrivate dal sito: Federica approva la data (da lì è bloccata ovunque) oppure la rifiuta */
+  const occupataDa = (r) => PRENOTAZIONI.find((p) => p.nido === r.nido_id && r.arrivo < p.partenza && r.partenza > p.arrivo && p.statoVero !== 'annullata')
+    || (() => { for (let d = r.arrivo; d < r.partenza; d = piu(d, 1)) if (chiuse[r.nido_id]?.has(d)) return { ospiti: 'chiuso da te', arrivo: d, partenza: piu(d, 1) }; return null; })();
+  const telWa = (t) => { let n = String(t || '').replace(/\D/g, ''); if (n.startsWith('00')) n = n.slice(2); if (n.length <= 10 && n.startsWith('3')) n = '39' + n; return n; };
+  const messaggioOspite = (p, nido, arrivo, partenza) => `Ciao ${String(p.ospite_nome || p.ospiti || '').split(' ')[0]}, sono Federica del Nido tra gli Ulivi. La ${nido} è libera per te dal ${breve(arrivo)} al ${breve(partenza)}. Per confermare la data serve il pagamento della prima notte, ${prezzoNotte(arrivo)} €, con carta oppure con bonifico: dimmi tu come preferisci e ti mando i dati. Il resto si salda al check-in.`;
+  function riquadroRichieste() {
+    if (!RICHIESTE.length) return '';
+    return `<section class="riquadro riquadro--richieste"><div class="riquadro__testa"><h2>${RICHIESTE.length === 1 ? 'Una richiesta dal sito' : RICHIESTE.length + ' richieste dal sito'}</h2></div>
+      <p class="aiuto">Le richieste non bloccano le date: se nel frattempo qualcuno ti ha promesso un bonifico, la data resta sua. Quando approvi, la data si blocca sul sito e l’ospite aspetta da te i dati per pagare la prima notte.</p>
+      <ul class="richieste">${RICHIESTE.map((r, i) => { const occ = occupataDa(r), nido = DATI.nidi[r.nido_id]?.nome || r.nido_id, notti = Math.round((D(r.partenza) - D(r.arrivo)) / 864e5);
+        return `<li class="richiesta${occ ? ' is-occupata' : ''}">
+          <div class="richiesta__chi"><b>${esc(r.ospite_nome)}</b><small>${esc([r.telefono, r.email].filter(Boolean).join(' · '))}</small>${r.note ? `<small class="nota-pren">${esc(String(r.note).replace(/^Richiesta di prova dal sito( · )?/, ''))}</small>` : ''}</div>
+          <div class="richiesta__cosa"><b>${esc(nido)}</b> · ${breve(r.arrivo)} → ${breve(r.partenza)} · ${notti} ${notti === 1 ? 'notte' : 'notti'}${(r.extra || []).length ? `<small>${r.extra.map((x) => esc(x.nome)).join(', ')}</small>` : ''}<small>Totale ${Number(r.totale || 0)} € · prima notte da pagare ${prezzoNotte(r.arrivo)} €</small></div>
+          ${occ ? `<p class="richiesta__avviso">Queste date non sono più libere (${esc(occ.ospiti)}): puoi solo rifiutarla.</p>` : ''}
+          <div class="richiesta__azioni">${occ ? '' : `<button type="button" class="btn btn--pieno" data-approva="${i}">Approva la data</button>`}<button type="button" class="btn" data-rifiuta="${i}">Rifiuta</button></div>
+        </li>`; }).join('')}</ul></section>`;
+  }
+  LEGA.panoramica = (c) => {
+    $$('[data-apri-sezione]', c).forEach((a) => a.addEventListener('click', () => { sezioneDaAprire = a.dataset.apriSezione; }));
+    c.addEventListener('click', (e) => {
+      const ap = e.target.closest('[data-approva]'), ri = e.target.closest('[data-rifiuta]'); if (!ap && !ri) return;
+      const r = RICHIESTE[(ap || ri).dataset[ap ? 'approva' : 'rifiuta']], nido = DATI.nidi[r.nido_id]?.nome || r.nido_id;
+      if (ri) {
+        conferma({ titolo: 'Rifiutare questa richiesta?', testo: `${esc(r.ospite_nome)} · ${esc(nido)}, ${breve(r.arrivo)} → ${breve(r.partenza)}. Ricordati di avvisare l’ospite.`, si: 'Sì, rifiuta' }, () => {
+          db().from('prenotazioni').update({ stato: 'annullata', note: (r.note ? r.note + ' · ' : '') + 'richiesta rifiutata' }).eq('id', r.id).then((x) => { if (x.error) { avviso(erroreDb(x.error)); return; } caricaVeri().then(() => { vai('panoramica', true); avviso('Richiesta rifiutata'); }); });
+        });
+        return;
+      }
+      conferma({ titolo: 'Approvare la data?', testo: `${esc(r.ospite_nome)} · ${esc(nido)}, ${breve(r.arrivo)} → ${breve(r.partenza)}. La data si blocca sul sito e aspetta il pagamento della prima notte (${prezzoNotte(r.arrivo)} €). Quando arriva, segnala come pagata dalle prenotazioni.`, si: 'Sì, approva' }, () => {
+        db().from('prenotazioni').update({ stato: 'in_attesa_pagamento', scade_il: null }).eq('id', r.id).then((x) => {
+          if (x.error) { avviso(x.error.code === '23P01' ? 'Queste date sono state prese nel frattempo: la richiesta non si può approvare' : erroreDb(x.error)); return; }
+          caricaVeri().then(() => {
+            vai('panoramica', true);
+            /* subito il messaggio pronto per l'ospite, su WhatsApp o per email */
+            const testo = messaggioOspite(r, nido, r.arrivo, r.partenza), wa = telWa(r.telefono);
+            finestra('Data approvata', `<p class="tenue" style="margin:0">Ora scrivi all’ospite per il pagamento della prima notte. Il messaggio è già pronto, puoi cambiarlo prima di mandarlo.</p>
+              <label>Messaggio<textarea name="msg" rows="6">${esc(testo)}</textarea></label>
+              <div class="finestra__scrivi">${wa ? `<a class="btn btn--pieno" data-scrivi="wa" href="#">Manda su WhatsApp</a>` : ''}${r.email ? `<a class="btn" data-scrivi="mail" href="#">Manda per email</a>` : ''}</div>`, () => true);
+            const w = $$('.finestra').pop(); $('button[type=submit]', w).textContent = 'Fatto'; $('.finestra__azioni [data-chiudi]', w)?.remove();
+            w.addEventListener('click', (ev) => {
+              const b = ev.target.closest('[data-scrivi]'); if (!b) return; ev.preventDefault();
+              const m = $('[name="msg"]', w).value;
+              window.open(b.dataset.scrivi === 'wa' ? `https://wa.me/${wa}?text=${encodeURIComponent(m)}` : `mailto:${r.email}?subject=${encodeURIComponent('La tua notte al Nido tra gli Ulivi')}&body=${encodeURIComponent(m)}`, '_blank', 'noopener');
+            });
+          });
+        });
+      });
+    });
+  };
 
   /* CALENDARIO E PRENOTAZIONI */
   let calNido = 'skyroom', calMese = null;
@@ -410,7 +460,7 @@
       $('#righe', c).innerHTML = PRENOTAZIONI.filter((p) => (!f || p.nido === f) && (!q || (p.ospiti + ' ' + p.codice).toLowerCase().includes(q))).map((p, i) => `<tr>
         <td class="mono">${p.codice}</td><td><b>${esc(p.ospiti)}</b>${p.telefono || p.email ? `<small>${esc([p.telefono, p.email].filter(Boolean).join(' · '))}</small>` : ''}${p.nota ? `<small class="nota-pren">${esc(p.nota)}</small>` : ''}</td><td>${DATI.nidi[p.nido].nome}</td><td>${breve(p.arrivo)} → ${breve(p.partenza)}<small>${p.notti} ${p.notti === 1 ? 'notte' : 'notti'}</small></td>
         <td>${p.extra.length ? p.extra.map((e) => `<span class="chip">${e}</span>`).join(' ') : '<span class="tenue">—</span>'}</td><td><b>${p.totale == null ? '—' : p.totale + ' €'}</b></td><td>${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${p.canale} ${'<svg class="ic" aria-hidden="true"><use href="#ic-esterno"/></svg>'}</a>` : p.canale}</td>
-        <td><button type="button" class="stato ${p.stato === 'Confermata' ? 'stato--ok' : 'stato--attesa'}" data-stato="${PRENOTAZIONI.indexOf(p)}" title="Tocca per cambiare">${p.stato}</button>${VERO && p.tipo !== 'esterna' ? `<button type="button" class="annulla-pren" data-annulla="${PRENOTAZIONI.indexOf(p)}">Annulla</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="tenue">Nessuna prenotazione trovata</td></tr>';
+        <td><button type="button" class="stato ${p.stato === 'Confermata' ? 'stato--ok' : 'stato--attesa'}" data-stato="${PRENOTAZIONI.indexOf(p)}" title="${p.statoVero === 'in_attesa_pagamento' ? 'Tocca quando arriva il pagamento' : 'Tocca per cambiare'}">${p.stato}</button>${VERO && p.tipo !== 'esterna' ? `<button type="button" class="annulla-pren" data-annulla="${PRENOTAZIONI.indexOf(p)}">Annulla</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="tenue">Nessuna prenotazione trovata</td></tr>';
     };
     c.addEventListener('click', (e) => {
       const n = e.target.closest('[data-nido]'); if (n) { calNido = n.dataset.nido; $$('[data-nido]', c).forEach((b) => b.setAttribute('aria-pressed', String(b === n))); disegnaCal(); return; }
@@ -441,8 +491,9 @@
         const p = PRENOTAZIONI[st.dataset.stato];
         if (VERO) {
           if (p.tipo === 'esterna') { avviso(`Questa prenotazione arriva da ${p.canale}: lo stato si cambia lì`); return; }
-          const nuovo = p.statoVero === 'confermata' ? 'da_confermare' : 'confermata';
-          db().from('prenotazioni').update({ stato: nuovo }).eq('id', p.id).then((r) => { if (r.error) { avviso(erroreDb(r.error)); return; } caricaVeri().then(() => { disegnaRighe(); avviso('Stato salvato'); }); });
+          const salva = (nuovo, msg) => db().from('prenotazioni').update({ stato: nuovo, scade_il: null }).eq('id', p.id).then((r) => { if (r.error) { avviso(erroreDb(r.error)); return; } caricaVeri().then(() => { disegnaRighe(); avviso(msg); }); });
+          if (p.statoVero === 'confermata') conferma({ titolo: 'Rimettere in attesa di pagamento?', testo: `${esc(p.ospiti)} · ${breve(p.arrivo)} → ${breve(p.partenza)}. La data resta bloccata.`, si: 'Sì, rimetti in attesa' }, () => salva('in_attesa_pagamento', 'Di nuovo in attesa di pagamento'));
+          else conferma({ titolo: 'Il pagamento è arrivato?', testo: `${esc(p.ospiti)} · ${DATI.nidi[p.nido].nome}, ${breve(p.arrivo)} → ${breve(p.partenza)}. La prenotazione diventa confermata.`, si: 'Sì, confermala', festa: true }, () => salva('confermata', 'Prenotazione confermata'));
           return;
         }
         p.stato = p.stato === 'Confermata' ? 'Da confermare' : 'Confermata'; segna('stato-' + p.codice, 'stato'); disegnaRighe(); return;
@@ -458,7 +509,8 @@
       <label>Nido<select name="nido">${Object.entries(DATI.nidi).map(([id, n]) => `<option value="${id}">${n.nome}</option>`).join('')}</select></label>
       <div class="due-campi"><label>Arrivo<input type="date" name="arrivo" required></label><label>Partenza<input type="date" name="partenza" required></label></div>
       <fieldset><legend>Coccole</legend>${DATI.extra.map((x) => `<label class="spunta"><input type="checkbox" name="extra" value="${esc(x.nome)}"> ${esc(x.nome)} <span>${x.prezzo} €</span></label>`).join('')}</fieldset>
-      <label>Arrivata da<select name="canale"><option>Telefono</option><option>WhatsApp</option><option>Airbnb</option><option>Booking</option><option>Di persona</option></select></label>`,
+      <label>Arrivata da<select name="canale"><option>Telefono</option><option>WhatsApp</option><option>Airbnb</option><option>Booking</option><option>Di persona</option></select></label>
+      ${VERO ? '<label>Pagamento<select name="stato"><option value="confermata">Già pagata: confermata</option><option value="in_attesa_pagamento">Tengo la data, aspetto il pagamento</option></select></label>' : ''}`,
     (f) => {
       const a = f.arrivo.value, b = f.partenza.value; if (!a || !b || b <= a) { avviso('Controlla le date: la partenza deve essere dopo l’arrivo'); return false; }
       /* mai due prenotazioni sulle stesse notti dello stesso nido, né su giorni chiusi */
@@ -470,7 +522,7 @@
       const nd = DATI.nidi[f.nido.value];
       const p = { codice: `${nd.nome.slice(0, 2).toUpperCase()}-${a.slice(2).replace(/-/g, '')}-${100 + Math.floor(Math.random() * 900)}`, nido: f.nido.value, ospiti: f.ospiti.value.trim() || 'Ospiti', arrivo: a, partenza: b, notti, extra, totale: tot, canale: f.canale.value, stato: 'Confermata' };
       if (VERO) {
-        db().from('prenotazioni').insert({ codice: p.codice, nido_id: p.nido, arrivo: a, partenza: b, tipo: 'prenotazione', canale: CANALE_DA[p.canale] || 'telefono', stato: 'confermata',
+        db().from('prenotazioni').insert({ codice: p.codice, nido_id: p.nido, arrivo: a, partenza: b, tipo: 'prenotazione', canale: CANALE_DA[p.canale] || 'telefono', stato: f.stato?.value || 'confermata',
           ospite_nome: p.ospiti, extra: DATI.extra.filter((x) => extra.includes(x.nome)), totale: tot })
           .then((r) => { if (r.error) { avviso(erroreDb(r.error)); return; } calNido = p.nido; calMese = a.slice(0, 7); caricaVeri().then(() => { fatto(); avviso(`Prenotazione ${p.codice} salvata: le date ora risultano occupate anche sul sito`); }); });
         return true;

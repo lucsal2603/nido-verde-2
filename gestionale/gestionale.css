@@ -392,3 +392,14 @@ body.is-vero .avviso-demo { background: rgba(63, 94, 66, .12); }
 .annulla-pren { margin-left: 6px; padding: 4px 10px; border: 1px solid #E7B9AF; border-radius: 999px; background: #fff; color: #A33A2B; font-size: .76rem; font-weight: 600; cursor: pointer; }
 .annulla-pren:hover { background: #FBEDEA; }
 .tabella td small.nota-pren { color: var(--oliva); font-style: italic; }
+
+/* richieste dal sito, in cima alla panoramica */
+.riquadro--richieste { border-color: #C9D38A; background: #F6F8EA; }
+.richieste { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.richiesta { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 10px 18px; align-items: center; background: #fff; border: 1px solid #E3E7D3; border-radius: 14px; padding: 14px 16px; }
+.richiesta small { display: block; color: #6B7A69; font-size: .86rem; margin-top: 2px; }
+.richiesta__azioni { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.richiesta__avviso { grid-column: 1 / -1; margin: 0; color: #8A2D1F; font-size: .9rem; }
+.richiesta.is-occupata { opacity: .85; }
+.finestra__scrivi { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) { .richiesta { grid-template-columns: 1fr; } .richiesta__azioni { justify-content: stretch; } .richiesta__azioni .btn { flex: 1; } }

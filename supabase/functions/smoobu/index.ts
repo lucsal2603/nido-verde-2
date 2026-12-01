@@ -131,7 +131,7 @@ async function invia(chiama: ReturnType<typeof smoobu>, k: Record<string, string
       const app = p ? appartamento[p.nido_id] : undefined;
       // va tenuta su Smoobu se: è nostra, valida, non ancora finita, su un Nido collegato
       const serve = !!p && !p.smoobu_importata && !p.uid_esterno && p.tipo !== 'esterna' && !!app
-        && ['confermata', 'da_confermare'].includes(p.stato) && p.partenza >= oggi();
+        && ['confermata', 'da_confermare', 'in_attesa_pagamento'].includes(p.stato) && p.partenza >= oggi();
       const inviata = p?.smoobu_inviata as { appartamento?: number; arrivo?: string; partenza?: string } | null;
       const uguale = !!inviata && inviata.appartamento === app && inviata.arrivo === p?.arrivo && inviata.partenza === p?.partenza;
 

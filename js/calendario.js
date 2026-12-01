@@ -183,7 +183,7 @@
       const pr = e.target.closest('[data-cal-prenota]');
       if (pr) {
         if (pr.getAttribute('aria-disabled') === 'true') { q('.calendario__aiuto').classList.remove('is-avviso'); void q('.calendario__aiuto').offsetWidth; q('.calendario__aiuto').classList.add('is-avviso'); return; }
-        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } pr.textContent = 'Conferma la prenotazione'; setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
+        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } pr.textContent = 'Invia la richiesta'; setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
         invia(pr); return;
       }
       if (e.target.closest('[data-cal-torna-coccole]')) { esciDati(); return; }
@@ -205,7 +205,8 @@
 
   const esciDati = () => { radice.classList.remove('is-dati'); const b = q('[data-cal-prenota]'); if (b) b.textContent = 'Prenota'; const er = q('[data-cal-errore]'); if (er) er.hidden = true; };
   const MESSAGGI = {
-    DATE_OCCUPATE: 'Qualcuno ha appena prenotato una di queste notti: scegli altre date.',
+    DATE_OCCUPATE: 'Una di queste notti non è più libera: scegli altre date.',
+    TROPPE_RICHIESTE: 'Hai già alcune richieste in attesa: Federica ti risponde a breve. Per altro scrivile su WhatsApp.',
     FUORI_STAGIONE: 'Una delle notti è fuori stagione: il Nido è aperto dal 1° marzo al 31 ottobre.',
     NOTTI_MINIME: 'Il soggiorno è troppo corto per queste date.',
     TROPPO_TARDI: 'Per queste date è troppo tardi per prenotare online: scrivi a Federica.',
@@ -213,7 +214,7 @@
     DATI_MANCANTI: 'Controlla nome ed email.',
     NIDO_NON_DISPONIBILE: 'Questo nido non è prenotabile.'
   };
-  /* ── prenotazione dal sito: salvata nel database del Nido (per ora senza pagamento, come prova) ── */
+  /* ── richiesta dal sito: salvata nel database del Nido. Non blocca le date: le blocca Federica quando la approva dal gestionale ── */
   async function invia(bottone) {
     const f = q('[data-cal-dati]'), er = q('[data-cal-errore]');
     const errore = (t) => { er.textContent = t; er.hidden = false; };
@@ -229,16 +230,14 @@
       const { url, chiave } = window.NIDO_DB;
       const r = await fetch(`${url}/rest/v1/rpc/prenota`, { method: 'POST', headers: { apikey: chiave, Authorization: `Bearer ${chiave}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_nido: nido, p_arrivo: iso(inizio), p_partenza: iso(fine), p_nome: nome, p_email: email, p_telefono: tel, p_persone: 2, p_extra: [...extra],
-          p_note: ['Prenotazione di prova dal sito', f.note.value.trim()].filter(Boolean).join(' · ') }) });
+          p_note: ['Richiesta di prova dal sito', f.note.value.trim()].filter(Boolean).join(' · ') }) });
       const d = await r.json();
       if (!r.ok) {
-        errore(MESSAGGI[d.message] || 'Non è stato possibile prenotare. Riprova o scrivi a Federica.');
+        errore(MESSAGGI[d.message] || 'Non è stato possibile inviare la richiesta. Riprova o scrivi a Federica.');
         if (d.message === 'DATE_OCCUPATE') window.NIDO_DB.disponibilita().then((nuovi) => { DATI.nidi = nuovi.nidi; disegnaMesi(); }).catch(() => {});
         return;
       }
       prenota(d);
-      /* le notti appena prese diventano subito occupate nel calendario */
-      for (let x = inizio; x < fine; x = piu(x, 1)) DATI.nidi[nido].occupate.push(iso(x));
     } catch (e) { errore('Connessione non riuscita: riprova tra un attimo.'); }
     finally { bottone.setAttribute('aria-disabled', 'false'); bottone.textContent = testo; }
   }
@@ -251,7 +250,7 @@
     const codice = vera?.codice || `${nd.nome.slice(0, 2).toUpperCase()}-${iso(inizio).slice(2).replace(/-/g, '')}-${String(Math.floor(100 + Math.random() * 900))}`;
     const totale = vera ? Number(vera.totale) : ultimo.totale;
     const nota = box.querySelector('[data-cal-fatto-nota]');
-    if (nota) nota.textContent = vera ? 'Prenotazione di prova.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
+    if (nota) nota.textContent = vera ? 'Richiesta di prova.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
     const scelti = DATI.extra.filter((e) => extra.has(e.id));
     /* il riepilogo come un biglietto: il nido con la sua foto, poi arrivo, partenza e totale */
     const giorno = (d) => `<b>${d.getUTCDate()} ${MESI[d.getUTCMonth()]}</b><small>${GIORNI_LUNGHI[d.getUTCDay()]}</small>`;
