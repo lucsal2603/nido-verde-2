@@ -6,8 +6,9 @@ funzione `smoobu` pubblicata senza verifica JWT, Skyroom = 3592441, Starsbox = 3
 (chiusure invernali importate), prova su data lontana (14/9/2028 Starsbox) mandata e annullata, prenotazioni
 del sito già portate su Smoobu, timer `smoobu-invia` e `smoobu-sincronizza` accesi.
 Smoobu vuole sempre un'email: per chiusure e prenotazioni senza email si manda federica@ilnidotragliulivi.com.
-**Ancora da fare**: collegare Airbnb a Smoobu (insieme), poi spegnere `leggi-calendari` (passo 8) e togliere
-gli iCal su Airbnb (passo 9). Webhook (passo 7) non registrato: basta la lettura ogni 15 minuti.
+3/12/2026: Federica ha collegato Airbnb a Smoobu (Portali). Le 3 prenotazioni Airbnb (6/3, 3/4 x2) sono state
+"collegate" alle righe del vecchio .ics, nessun doppione. Timer `leggi-calendari` spento.
+**Ancora da fare**: su Airbnb togliere il calendario importato del sito (passo 9). Webhook (passo 7) non registrato: basta la lettura ogni 15 minuti.
 
 ---
 
