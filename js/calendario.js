@@ -183,7 +183,7 @@
       const pr = e.target.closest('[data-cal-prenota]');
       if (pr) {
         if (pr.getAttribute('aria-disabled') === 'true') { q('.calendario__aiuto').classList.remove('is-avviso'); void q('.calendario__aiuto').offsetWidth; q('.calendario__aiuto').classList.add('is-avviso'); return; }
-        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } pr.textContent = 'Conferma la prenotazione'; setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
+        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } pr.textContent = testoConferma(); mostraBonifico(); setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
         invia(pr); return;
       }
       if (e.target.closest('[data-cal-torna-coccole]')) { esciDati(); return; }
@@ -203,6 +203,12 @@
     radice.classList.add('is-pronto'); adatta();
   }
 
+  /* pagamento con carta (acceso da Federica nel database): si paga subito la prima notte su Stripe */
+  const conCarta = () => !!(DATI && !DATI.esempio && DATI.regole?.pagamento_carta && window.NIDO_DB);
+  const testoConferma = () => conCarta() && inizio ? `Paga la prima notte · ${prezzoNotte(inizio)} €` : 'Conferma la prenotazione';
+  const RITORNO = 'nido:pagamento';
+  const funzione = (azione, corpo) => fetch(`${window.NIDO_DB.url}/functions/v1/pagamenti/${azione}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: window.NIDO_DB.chiave }, body: JSON.stringify(corpo) }).then((r) => r.json());
+  const mostraBonifico = () => { const b = q('[data-cal-bonifico]'); if (b) b.hidden = !conCarta(); };
   const esciDati = () => { radice.classList.remove('is-dati'); const b = q('[data-cal-prenota]'); if (b) b.textContent = 'Prenota'; const er = q('[data-cal-errore]'); if (er) er.hidden = true; };
   const MESSAGGI = {
     DATE_OCCUPATE: 'Una di queste notti non è più libera: scegli altre date.',
@@ -237,6 +243,17 @@
         if (d.message === 'DATE_OCCUPATE') window.NIDO_DB.disponibilita().then((nuovi) => { DATI.nidi = nuovi.nidi; disegnaMesi(); }).catch(() => {});
         return;
       }
+      if (d.stato === 'in_attesa_pagamento') {
+        bottone.textContent = 'Ti porto al pagamento…';
+        const pg = await funzione('checkout', { codice: d.codice, email }).catch(() => ({}));
+        if (!pg.url) {
+          funzione('annulla', { codice: d.codice, email }).catch(() => {});
+          errore('Il pagamento con carta ora non risponde: riprova tra poco, oppure scrivi a Federica per il bonifico.');
+          return;
+        }
+        try { sessionStorage.setItem(RITORNO, JSON.stringify({ d, email, nome, tel, note: f.note.value, nido, inizio: iso(inizio), fine: iso(fine), extra: [...extra], ultimo })); } catch (e) { /* niente */ }
+        location.href = pg.url; return;
+      }
       prenota(d);
       /* le notti appena prese diventano subito occupate nel calendario */
       for (let x = inizio; x < fine; x = piu(x, 1)) DATI.nidi[nido].occupate.push(iso(x));
@@ -253,6 +270,9 @@
     const totale = vera ? Number(vera.totale) : ultimo.totale;
     const nota = box.querySelector('[data-cal-fatto-nota]');
     if (nota) nota.textContent = vera ? 'Prenotazione di prova.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
+    const testoPag = box.querySelector('.cal-fatto__nota');
+    if (testoPag) { testoPag.dataset.orig ??= testoPag.textContent;
+      testoPag.textContent = vera?.pagato ? `Hai pagato la prima notte, ${vera.pagato} €: ti arriva la ricevuta per email. Il resto si salda al check-in.` : testoPag.dataset.orig; }
     const scelti = DATI.extra.filter((e) => extra.has(e.id));
     /* il riepilogo come un biglietto: il nido con la sua foto, poi arrivo, partenza e totale */
     const giorno = (d) => `<b>${d.getUTCDate()} ${MESI[d.getUTCMonth()]}</b><small>${GIORNI_LUNGHI[d.getUTCDay()]}</small>`;
@@ -371,6 +391,32 @@
     if (location.hash === '#calendario') setTimeout(() => apri(), 600);
   }
 
+  /* ritorno da Stripe: ?pagato=CODICE (pagamento riuscito) oppure ?pagamento=annullato (l'ospite è tornato indietro) */
+  function ritornoPagamento() {
+    const u = new URLSearchParams(location.search), pagato = u.get('pagato'), annullato = u.get('pagamento') === 'annullato';
+    if (!pagato && !annullato) return;
+    let s = null; try { s = JSON.parse(sessionStorage.getItem(RITORNO) || 'null'); sessionStorage.removeItem(RITORNO); } catch (e) { /* niente */ }
+    history.replaceState(null, '', location.pathname + '#prenota');
+    const codice = pagato || u.get('codice');
+    if (!s || s.d?.codice !== codice) { if (pagato) { apri(); } return; }
+    nido = DATI.nidi[s.nido] ? s.nido : nido; inizio = daIso(s.inizio); fine = daIso(s.fine); extra = new Set(s.extra); ultimo = s.ultimo;
+    qa('.calendario__extra input').forEach((c) => { c.checked = extra.has(c.value); });
+    scegliNido(nido); inizio = daIso(s.inizio); fine = daIso(s.fine); primoMese = D(inizio.getUTCFullYear(), inizio.getUTCMonth(), 1);
+    disegnaMesi(); disegnaRiepilogo();
+    if (pagato) {
+      for (let x = inizio; x < fine; x = piu(x, 1)) DATI.nidi[nido].occupate.push(iso(x));
+      apri(); setTimeout(() => prenota({ ...s.d, pagato: s.d.acconto }), 450);
+    } else {
+      apri(); radice.classList.add('is-riepilogo', 'is-dati'); mostraBonifico();
+      const pr = q('[data-cal-prenota]'); if (pr) pr.textContent = testoConferma();
+      const f = q('[data-cal-dati]'); if (f) { f.nome.value = s.nome || ''; f.email.value = s.email || ''; f.telefono.value = s.tel || ''; f.note.value = s.note || ''; }
+      /* le notti tenute durante il pagamento si liberano, poi si rilegge la disponibilità */
+      funzione('annulla', { codice, email: s.email }).catch(() => {})
+        .then(() => window.NIDO_DB.disponibilita()).then((nuovi) => { DATI.nidi = nuovi.nidi; disegnaMesi(); disegnaRiepilogo(); }).catch(() => {});
+      const er = q('[data-cal-errore]'); if (er) { er.textContent = 'Il pagamento non è stato completato e le date non sono state prenotate. Puoi riprovare.'; er.hidden = false; }
+    }
+  }
+
   /* per il futuro: il gestionale potrà aggiornare il calendario senza ricaricare la pagina */
   window.NidoCalendario = { aggiorna: (d) => { DATI = d; costruisci(); }, scegliNido, apri, chiudi };
 
@@ -381,6 +427,7 @@
   (window.NIDO_DB ? window.NIDO_DB.disponibilita().catch(dalFile) : dalFile())
     .then((d) => {
       DATI = conNido3(d); costruisci();
+      ritornoPagamento();
       /* i prezzi scritti nelle schede dei nidi (110 / 130) vengono dal database: se Federica li cambia, cambiano anche lì */
       if (!d.esempio && d.prezzi) document.querySelectorAll('.nido__prezzi').forEach((box) => {
         const n = box.querySelectorAll('[data-conta]'), v = [d.prezzi.feriale, d.prezzi.weekend];

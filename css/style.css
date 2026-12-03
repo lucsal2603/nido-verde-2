@@ -971,3 +971,7 @@ html.is-calendario .foglia { color: var(--oliva); }
 .calendario.is-dati .calendario__totale { margin-top: 6px; padding-top: 8px; }
 /* marchio regionale "Struttura ricettiva innovativa": su fondo bianco, come vuole il marchio */
 .piede__marchio-sri { display: block; width: 132px; height: auto; margin: 1.1em 0 1.6em; padding: 8px 10px; background: #fff; border-radius: 10px; }
+
+/* pagamento con carta: chi preferisce il bonifico scrive a Federica */
+.calendario__bonifico { margin: .35rem 0 0; font-size: .82rem; opacity: .8; }
+.calendario__bonifico a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
