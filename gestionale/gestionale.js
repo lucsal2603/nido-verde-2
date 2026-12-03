@@ -889,7 +889,7 @@
   };
   const COLLEGAMENTI = [
     { id: 'smoobu', nome: 'Smoobu', aiuto: 'Su Smoobu: Impostazioni, Avanzate, API Keys, Crea API Key, con la casella “Guest Data (PII)” spuntata. Copia subito il segreto: Smoobu lo mostra una volta sola.', campi: [{ id: 'smoobu', nome: 'API Key' }, { id: 'smoobu_segreto', nome: 'API Secret' }] },
-    { id: 'stripe', nome: 'Stripe (pagamenti con carta)', aiuto: 'Su Stripe: Sviluppatori, Chiavi API, chiave segreta (comincia con sk_live).', campi: [{ id: 'stripe', nome: 'Chiave segreta' }] },
+    { id: 'stripe', nome: 'Stripe (pagamenti con carta)', aiuto: 'Su Stripe: Sviluppatori, Chiavi API, Crea chiave, “Creare la tua integrazione”, “Accesso completo, tranne operazioni sensibili”. La chiave comincia con rk_live (o sk_live).', campi: [{ id: 'stripe', nome: 'Chiave segreta' }] },
     { id: 'resend', nome: 'Resend (email di conferma)', aiuto: 'Su Resend: API Keys, Create API Key.', campi: [{ id: 'resend', nome: 'API Key' }] }
   ];
   LEGA.impostazioni = (c) => {
