@@ -236,7 +236,7 @@
       const { url, chiave } = window.NIDO_DB;
       const r = await fetch(`${url}/rest/v1/rpc/prenota`, { method: 'POST', headers: { apikey: chiave, Authorization: `Bearer ${chiave}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_nido: nido, p_arrivo: iso(inizio), p_partenza: iso(fine), p_nome: nome, p_email: email, p_telefono: tel, p_persone: 2, p_extra: [...extra],
-          p_note: ['Prenotazione di prova dal sito', f.note.value.trim()].filter(Boolean).join(' · ') }) });
+          p_note: f.note.value.trim() || null }) });
       const d = await r.json();
       if (!r.ok) {
         errore(MESSAGGI[d.message] || 'Non è stato possibile prenotare. Riprova o scrivi a Federica.');
@@ -269,7 +269,7 @@
     const codice = vera?.codice || `${nd.nome.slice(0, 2).toUpperCase()}-${iso(inizio).slice(2).replace(/-/g, '')}-${String(Math.floor(100 + Math.random() * 900))}`;
     const totale = vera ? Number(vera.totale) : ultimo.totale;
     const nota = box.querySelector('[data-cal-fatto-nota]');
-    if (nota) nota.textContent = vera ? 'Prenotazione di prova.' : 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.';
+    if (nota) { nota.hidden = !!vera; nota.textContent = 'Anteprima: questa è una simulazione, nessuna prenotazione è stata registrata.'; }
     const testoPag = box.querySelector('.cal-fatto__nota');
     if (testoPag) { testoPag.dataset.orig ??= testoPag.textContent;
       testoPag.textContent = vera?.pagato ? `Hai pagato la prima notte, ${vera.pagato} €: ti arriva la ricevuta per email. Il resto si salda al check-in.` : testoPag.dataset.orig; }
