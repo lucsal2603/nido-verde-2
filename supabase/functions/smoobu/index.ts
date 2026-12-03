@@ -13,6 +13,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const BASE = 'https://login.smoobu.com';
+const EMAIL_NIDO = 'federica@ilnidotragliulivi.com';
 const GIORNI = 730;                  // quanto avanti si legge: 2 anni
 const MAX_TENTATIVI = 8;             // poi la riga resta in coda con l'errore, da guardare a mano
 
@@ -149,11 +150,13 @@ async function invia(chiama: ReturnType<typeof smoobu>, k: Record<string, string
           arrivalDate: p.arrivo, departureDate: p.partenza, apartmentId: app,
           channelId: chiusura ? canaleChiusure : canaleSito,
           firstName: chiusura ? 'Chiuso' : nome, lastName: chiusura ? 'Il Nido' : (cognome.join(' ') || '-'),
+          // Smoobu vuole sempre un'email: per le chiusure e per chi ha prenotato a voce senza email si mette quella del Nido
+          email: (!chiusura && p.email) || EMAIL_NIDO,
           // il segno [NV:id] permette di riconoscere la prenotazione come nostra anche se la risposta andasse persa
           notice: `[NV:${p.id}] ` + (chiusura ? 'Date chiuse dal sito' : `${p.codice ?? ''} · canale ${p.canale}${p.note ? ' · ' + p.note : ''}`),
         };
         if (!chiusura) Object.assign(corpo, {
-          email: p.email || undefined, phone: p.telefono || undefined, adults: p.persone || undefined,
+          phone: p.telefono || undefined, adults: p.persone || undefined,
           price: p.totale == null ? undefined : Number(p.totale), language: 'it',
         });
         try {

@@ -222,7 +222,8 @@ begin
       returning 1)
     select n_tolte + count(*) into n_tolte from tolte;
     update public.smoobu_appartamenti set ultima_lettura = now(),
-      ultimo_esito = format('%s nuove, %s aggiornate, %s annullate, %s collegate, %s conflitti', n_nuove, n_agg, n_tolte, n_collegate, n_conf);
+      ultimo_esito = format('%s nuove, %s aggiornate, %s annullate, %s collegate, %s conflitti', n_nuove, n_agg, n_tolte, n_collegate, n_conf)
+     where true;
   end if;
   return jsonb_build_object('nuove', n_nuove, 'aggiornate', n_agg, 'annullate', n_tolte, 'collegate', n_collegate, 'conflitti', n_conf);
 end $$;

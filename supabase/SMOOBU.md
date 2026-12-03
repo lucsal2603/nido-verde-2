@@ -1,4 +1,16 @@
-# Collegamento con Smoobu — preparato, NON attivo
+# Collegamento con Smoobu — ATTIVO dal 3/12/2026
+
+Stato al 3/12/2026: chiavi salvate da Federica dal gestionale (Collegamenti), migrazione 007 applicata
+(con la correzione `where true` per pg_safeupdate), 013 applicata (le chiusure possono superare 30 notti),
+funzione `smoobu` pubblicata senza verifica JWT, Skyroom = 3592441, Starsbox = 3592442, prima lettura fatta
+(chiusure invernali importate), prova su data lontana (14/9/2028 Starsbox) mandata e annullata, prenotazioni
+del sito già portate su Smoobu, timer `smoobu-invia` e `smoobu-sincronizza` accesi.
+Smoobu vuole sempre un'email: per chiusure e prenotazioni senza email si manda federica@ilnidotragliulivi.com.
+**Ancora da fare**: collegare Airbnb a Smoobu (insieme), poi spegnere `leggi-calendari` (passo 8) e togliere
+gli iCal su Airbnb (passo 9). Webhook (passo 7) non registrato: basta la lettura ogni 15 minuti.
+
+---
+
 
 Smoobu diventa il "centro" dei calendari: Airbnb (e in futuro Booking ecc.) si collegano a Smoobu, e il sito
 si collega a Smoobu. Oggi è tutto **pronto ma spento**: niente è stato applicato al database, niente è stato
