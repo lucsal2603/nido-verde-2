@@ -55,7 +55,8 @@
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const u = form.utente.value.trim().toLowerCase(), p = form.password.value, b = $('button[type="submit"]', form);
-    if (u === CREDENZIALI.utente && p === CREDENZIALI.password) { sessionStorage.setItem(CHIAVE_DENTRO, 'demo'); entra(); return; }
+    /* la versione dimostrativa è stata tolta: si entra solo con l'account vero (email e password) */
+    if (u === CREDENZIALI.utente) { sbagliato('Scrivi la tua email, non "federica": quello era l’accesso di prova, che non esiste più.'); return; }
     if (!u.includes('@') || !window.supabase || !window.NIDO_DB) { sbagliato(); return; }
     b.disabled = true; b.textContent = 'Accesso in corso…';
     try {
@@ -97,7 +98,7 @@
   if (/type=(recovery|invite|signup|magiclink)/.test(location.hash)) { /* gestito più sotto */ }
   else if (sessionStorage.getItem(CHIAVE_DENTRO) === 'vero' && window.supabase && window.NIDO_DB) {
     db().auth.getSession().then(({ data }) => { if (data.session) { VERO = true; UTENTE = data.session.user; entra(); } else sessionStorage.removeItem(CHIAVE_DENTRO); });
-  } else if (sessionStorage.getItem(CHIAVE_DENTRO)) entra();
+  } else sessionStorage.removeItem(CHIAVE_DENTRO);   /* niente più sessioni dimostrative rimaste aperte */
 
   /* password dimenticata o primo accesso: arriva un'email con un link che riporta qui */
   $('#dimenticata').addEventListener('click', async () => {
@@ -113,7 +114,7 @@
   /* arrivo dal link dell'email (invito o recupero): si sceglie la password e si entra */
   const daLinkEmail = /type=(recovery|invite|signup|magiclink)/.test(location.hash);
   const chiediNuovaPassword = (invito) => {
-    form.hidden = true; $('#dimenticata').hidden = true; $('.accesso__demo').hidden = true;
+    form.hidden = true; $('#dimenticata').hidden = true; 
     const f = $('#nuovaPassForm'); f.hidden = false;
     $('#nuovaPassTesto').textContent = invito ? 'Benvenuta! Scegli la tua password per il gestionale del Nido: almeno 10 caratteri.' : 'Scegli la tua nuova password: almeno 10 caratteri.';
     f.p1.focus();
