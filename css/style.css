@@ -973,5 +973,6 @@ html.is-calendario .foglia { color: var(--oliva); }
 .piede__marchio-sri { display: block; width: 132px; height: auto; margin: 1.1em 0 1.6em; padding: 8px 10px; background: #fff; border-radius: 10px; }
 
 /* pagamento con carta: chi preferisce il bonifico scrive a Federica */
-.calendario__bonifico { margin: .35rem 0 0; font-size: .82rem; opacity: .8; }
+.calendario__bonifico { display: none; margin: .35rem 0 0; font-size: .82rem; opacity: .8; }
+.con-carta .calendario__bonifico { display: block; }
 .calendario__bonifico a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

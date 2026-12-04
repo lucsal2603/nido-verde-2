@@ -144,6 +144,17 @@
   window.NidoContenuti = { applica, leggi, daTesto, sostituisci, pulito, trova };
   /* sul sito: si mettono i contenuti e poi si dà il via alle animazioni */
   if (document.querySelector('#hero') && !document.querySelector('#accesso')) {
-    window.NIDO_CONTENUTI = leggi().then((d) => { if (d) applica(document, d); return d; }).catch(() => null);
+    /* per Google: le domande frequenti come dati strutturati, prese dalla pagina (quindi sempre uguali a quelle che Federica scrive) */
+    const domandePerGoogle = () => {
+      const voci = [...document.querySelectorAll('.fisarmonica__voce')].map((v) => ({
+        '@type': 'Question', name: pulito(v.querySelector('button')?.textContent),
+        acceptedAnswer: { '@type': 'Answer', text: pulito(v.querySelector('.fisarmonica__pannello')?.textContent) } })).filter((x) => x.name && x.acceptedAnswer.text);
+      if (!voci.length) return;
+      const sc = document.createElement('script'); sc.type = 'application/ld+json';
+      sc.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: voci });
+      document.head.appendChild(sc);
+    };
+    window.NIDO_CONTENUTI = leggi().then((d) => { if (d) applica(document, d); return d; }).catch(() => null)
+      .then((d) => { try { domandePerGoogle(); } catch (e) { /* niente */ } return d; });
   }
 })();

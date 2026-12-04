@@ -8,7 +8,7 @@ del sito già portate su Smoobu, timer `smoobu-invia` e `smoobu-sincronizza` acc
 Smoobu vuole sempre un'email: per chiusure e prenotazioni senza email si manda federica@ilnidotragliulivi.com.
 3/12/2026: Federica ha collegato Airbnb a Smoobu (Portali). Le 3 prenotazioni Airbnb (6/3, 3/4 x2) sono state
 "collegate" alle righe del vecchio .ics, nessun doppione. Timer `leggi-calendari` spento.
-**Ancora da fare**: su Airbnb togliere il calendario importato del sito (passo 9). Webhook (passo 7) non registrato: basta la lettura ogni 15 minuti.
+**Ancora da fare**: su Airbnb togliere il calendario importato del sito (passo 9). Webhook (passo 7) registrato il 4/12/2026 (id Smoobu 61468): i cambi su Smoobu arrivano al sito in pochi secondi; la lettura ogni 15 minuti resta come rete di sicurezza.
 
 ---
 

@@ -183,7 +183,7 @@
       const pr = e.target.closest('[data-cal-prenota]');
       if (pr) {
         if (pr.getAttribute('aria-disabled') === 'true') { q('.calendario__aiuto').classList.remove('is-avviso'); void q('.calendario__aiuto').offsetWidth; q('.calendario__aiuto').classList.add('is-avviso'); return; }
-        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } pr.textContent = testoConferma(); mostraBonifico(); setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
+        if (!radice.classList.contains('is-dati')) { radice.classList.add('is-dati'); pr.textContent = testoConferma(); mostraBonifico(); { const ca = radice.closest('.cal-pop__carta'); if (ca && ca.scrollHeight > ca.clientHeight + 1) adatta(true); } setTimeout(() => q('[data-cal-dati] [name="nome"]').focus(), 50); return; }
         invia(pr); return;
       }
       if (e.target.closest('[data-cal-torna-coccole]')) { esciDati(); return; }
@@ -208,7 +208,8 @@
   const testoConferma = () => conCarta() && inizio ? `Paga la prima notte · ${prezzoNotte(inizio)} €` : 'Conferma la prenotazione';
   const RITORNO = 'nido:pagamento';
   const funzione = (azione, corpo) => fetch(`${window.NIDO_DB.url}/functions/v1/pagamenti/${azione}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: window.NIDO_DB.chiave }, body: JSON.stringify(corpo) }).then((r) => r.json());
-  const mostraBonifico = () => { const b = q('[data-cal-bonifico]'); if (b) b.hidden = !conCarta(); };
+  /* la riga del bonifico c'è sempre nel modulo quando si paga con carta (così la finestra la misura subito) */
+  const mostraBonifico = () => { radice.classList.toggle('con-carta', conCarta()); };
   const esciDati = () => { radice.classList.remove('is-dati'); const b = q('[data-cal-prenota]'); if (b) b.textContent = 'Prenota'; const er = q('[data-cal-errore]'); if (er) er.hidden = true; };
   const MESSAGGI = {
     DATE_OCCUPATE: 'Una di queste notti non è più libera: scegli altre date.',
@@ -426,7 +427,7 @@
   const dalFile = () => fetch(CONFIG.fonte, { cache: 'no-cache' }).then((r) => r.json());
   (window.NIDO_DB ? window.NIDO_DB.disponibilita().catch(dalFile) : dalFile())
     .then((d) => {
-      DATI = conNido3(d); costruisci();
+      DATI = conNido3(d); costruisci(); mostraBonifico(); zoomFissato = null;
       ritornoPagamento();
       /* i prezzi scritti nelle schede dei nidi (110 / 130) vengono dal database: se Federica li cambia, cambiano anche lì */
       if (!d.esempio && d.prezzi) document.querySelectorAll('.nido__prezzi').forEach((box) => {
