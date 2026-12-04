@@ -1,7 +1,8 @@
 // Funzione Supabase "avvisi": quando qualcuno prenota dal sito manda due email
 //  · all'ospite: il riepilogo (codice, nido, date, coccole, totale, orari, come arrivare)
 //  · a Federica: "nuova prenotazione dal sito", con i recapiti dell'ospite
-// La chiama il database (trigger in 008_avvisi.sql) con la chiave del timer. Le email partono con Resend
+// La chiama il database (trigger in 008_avvisi.sql) con la chiave del timer, quando una prenotazione del sito
+// diventa confermata: subito se si paga a parte, oppure appena Stripe conferma il pagamento della prima notte. Le email partono con Resend
 // (https://resend.com) dall'indirizzo del dominio: la chiave sta nella tabella privata "segreti" (chiave 'resend').
 // Finché la chiave non c'è, la funzione risponde { attivo: false } e non fa niente.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -9,6 +10,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const MITTENTE = 'Il Nido tra gli Ulivi <prenotazioni@ilnidotragliulivi.com>';
 const FEDERICA = 'federica@ilnidotragliulivi.com';
+const SITO = 'https://lucsal2603.github.io/nido-verde-2/';   // da cambiare con il dominio quando il sito si sposta
+const MAPPA = 'https://maps.app.goo.gl/ATKsmpqH1qeMMkuy7';
+const TASSA = 0.75;   // tassa di soggiorno, a persona a notte
 
 async function segreto(nome: string) {
   const { data } = await db.from('segreti').select('valore').eq('chiave', nome).maybeSingle();
@@ -44,27 +48,35 @@ Deno.serve(async (req) => {
   if (!t || req.headers.get('Authorization') !== `Bearer ${t}`) return new Response('Non autorizzato', { status: 401 });
   const chiave = await segreto('resend');
   if (!chiave) return Response.json({ attivo: false });
-  const { id } = await req.json().catch(() => ({}));
+  const { id, prova } = await req.json().catch(() => ({}));   // prova: manda solo all'indirizzo di prova di Resend, niente a Federica
   const { data: p, error } = await db.from('prenotazioni').select('*, nidi(nome, sottotitolo)').eq('id', id).maybeSingle();
   if (error || !p) return Response.json({ errore: 'prenotazione non trovata' }, { status: 404 });
-  if (p.canale !== 'sito' || p.tipo !== 'prenotazione') return Response.json({ saltata: true });
+  if (p.canale !== 'sito' || p.tipo !== 'prenotazione' || p.stato !== 'confermata') return Response.json({ saltata: true });
 
   const nido = `${p.nidi?.nome ?? p.nido_id}${p.nidi?.sottotitolo ? ' · ' + p.nidi.sottotitolo : ''}`;
   const coccole = (p.extra as { nome?: string; prezzo?: number }[] ?? []).map((x) => `${esc(x.nome)} (${euro(x.prezzo)})`).join('<br>') || 'Nessuna';
-  const righe: [string, string][] = [['Codice', `<b>${esc(p.codice)}</b>`], ['Nido', esc(nido)], ['Arrivo', esc(data(p.arrivo))], ['Partenza', esc(data(p.partenza))], ['Coccole', coccole], ['Totale', `<b>${euro(p.totale)}</b>`]];
+  const notti = Math.round((Date.parse(p.partenza) - Date.parse(p.arrivo)) / 864e5), persone = p.persone ?? 2;
+  const pagato = Number(p.pagato ?? 0), resta = Math.max(Number(p.totale ?? 0) - pagato, 0), tassa = TASSA * persone * notti;
+  const righe: [string, string][] = [['Codice', `<b>${esc(p.codice)}</b>`], ['Nido', esc(nido)], ['Arrivo', esc(data(p.arrivo))], ['Partenza', esc(data(p.partenza))], ['Coccole', coccole], ['Totale', `<b>${euro(p.totale)}</b>`],
+    ...(pagato ? [['Già pagato', `${euro(pagato)} con carta (prima notte)`], ['Al check-in', `${euro(resta)} + tassa di soggiorno ${euro(tassa)}`]] as [string, string][] : [])];
+  const pagamento = pagato
+    ? `<p>Hai già pagato la prima notte. Al check-in si salda il resto, ${euro(resta)}, più la tassa di soggiorno (${euro(TASSA)} a persona a notte, ${euro(tassa)} in tutto).</p>`
+    : `<p>Per confermare la data si paga la prima notte: Federica ti scrive a breve per il pagamento, con carta o bonifico. Il resto si salda al check-in, più la tassa di soggiorno (${euro(TASSA)} a persona a notte).</p>`;
   const esiti: Record<string, string> = {};
   if (p.email) {
     try {
-      await invia(chiave, p.email, `La tua notte al Nido: ${data(p.arrivo)} (${p.codice})`, pagina(`Ciao ${p.ospite_nome ?? ''}, ti aspettiamo!`, righe,
-        `<p>Check-in dalle 13:00 alle 19:30, check-out entro le 11:00. Ti chiediamo di comunicare l’orario di arrivo il giorno prima.</p>
-         <p>Per il navigatore usa <b>Via Pozzo Rolle 43, Viverone (BI)</b>, che porta proprio all’ingresso.</p>
+      await invia(chiave, prova ? 'delivered@resend.dev' : p.email, `Prenotazione confermata: ${data(p.arrivo)} (${p.codice})`, pagina(`Ciao ${(p.ospite_nome ?? '').split(' ')[0]}, il tuo nido ti aspetta`, righe,
+        `${pagamento}
+         <p>Check-in dalle 13:00 alle 19:30, check-out entro le 11:00. Ti chiediamo di comunicare l’orario di arrivo il giorno prima.</p>
+         <p>Siamo in Via Zimone 43, frazione Rolle, Viverone (BI). Per il navigatore usa <b>Via Pozzo Rolle 43</b>, che porta proprio all’ingresso: <a href="${MAPPA}" style="color:#3E5C3B">apri in Google Maps</a>.</p>
          <p>Per qualsiasi cosa rispondi a questa email o scrivi a Federica su WhatsApp al 351 598 7323.</p>
-         <p style="color:#637861;font-size:13px">Le condizioni di prenotazione sono su ilnidotragliulivi.com/condizioni.html</p>`), FEDERICA);
+         <p style="color:#637861;font-size:13px">Cancellazione gratuita fino alle 13:00 del quinto giorno prima del check-in. <a href="${SITO}condizioni.html" style="color:#637861">Condizioni di prenotazione</a></p>`), FEDERICA);
       esiti.ospite = 'inviata';
     } catch (e) { esiti.ospite = String((e as Error).message ?? e); }
   }
+  if (prova) return Response.json(esiti);
   try {
-    await invia(chiave, FEDERICA, `Nuova prenotazione dal sito: ${nido}, ${data(p.arrivo)}`, pagina('Nuova prenotazione dal sito', [...righe,
+    await invia(chiave, FEDERICA, `Nuova prenotazione dal sito: ${nido}, ${data(p.arrivo)}${pagato ? ', pagata' : ''}`, pagina(pagato ? 'Nuova prenotazione, prima notte pagata' : 'Nuova prenotazione dal sito', [...righe,
       ['Ospite', esc(p.ospite_nome)], ['Email', esc(p.email)], ['Telefono', esc(p.telefono)], ['Note', esc(p.note ?? '')]],
       '<p>La trovi nel gestionale, in Calendario e prenotazioni.</p>'), p.email || undefined);
     esiti.federica = 'inviata';
