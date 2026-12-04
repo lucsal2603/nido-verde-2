@@ -1,2 +1,8 @@
 User-agent: *
-Disallow: /
+Disallow: /gestionale/
+Disallow: /sorgenti/
+Disallow: /strumenti/
+Disallow: /messaggi-federica/
+Disallow: /supabase/
+
+Sitemap: https://ilnidotragliulivi.com/sitemap.xml

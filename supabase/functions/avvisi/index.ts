@@ -10,7 +10,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const MITTENTE = 'Il Nido tra gli Ulivi <prenotazioni@ilnidotragliulivi.com>';
 const FEDERICA = 'federica@ilnidotragliulivi.com';
-const SITO = 'https://lucsal2603.github.io/nido-verde-2/';   // da cambiare con il dominio quando il sito si sposta
+const SITO = 'https://ilnidotragliulivi.com/';
 const MAPPA = 'https://maps.app.goo.gl/ATKsmpqH1qeMMkuy7';
 const TASSA = 0.75;   // tassa di soggiorno, a persona a notte
 
