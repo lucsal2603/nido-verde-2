@@ -33,7 +33,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Big+Shoulders+Display:wght@300;400&family=Albert+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=2026120401">
+  <link rel="stylesheet" href="css/style.css?v=2026120901">
   <script>if ('scrollRestoration' in history) history.scrollRestoration = 'manual';</script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" defer></script>
@@ -41,7 +41,7 @@
   <script src="js/dati-nido.js?v=2026113006" defer></script>
   <script src="js/contenuti.js?v=2026120401" defer></script>
   <script src="js/main.js?v=2026120301" defer></script>
-  <script src="js/calendario.js?v=2026120401" defer></script>
+  <script src="js/calendario.js?v=2026120901" defer></script>
 </head>
 <body>
 
@@ -681,6 +681,16 @@
               <label class="campo-cal"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
               <label class="campo-cal"><span>Telefono</span><input name="telefono" type="tel" autocomplete="tel" required></label>
             </div>
+            <p class="calendario__sotto">Dati per la fattura</p>
+            <label class="campo-cal"><span>Indirizzo di residenza (via e numero)</span><input name="indirizzo" autocomplete="street-address" required></label>
+            <div class="campo-cal__tre">
+              <label class="campo-cal" data-fatt-it><span>CAP</span><input name="cap" inputmode="numeric" autocomplete="postal-code" maxlength="5"></label>
+              <label class="campo-cal"><span>Città</span><input name="citta" autocomplete="address-level2" required></label>
+              <label class="campo-cal" data-fatt-it><span>Prov.</span><input name="provincia" autocomplete="address-level1" maxlength="2" autocapitalize="characters"></label>
+            </div>
+            <label class="campo-cal" data-fatt-it><span>Codice fiscale</span><input name="codice_fiscale" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+            <label class="campo-cal" data-fatt-estero hidden><span>Paese di residenza</span><input name="paese" autocomplete="country-name"></label>
+            <label class="spunta spunta--estero"><input type="checkbox" name="estero"><span class="spunta__casella" aria-hidden="true"></span><span class="spunta__nome">Risiedo all’estero</span></label>
             <label class="campo-cal"><span>Note (allergie, orario di arrivo…)</span><input name="note" autocomplete="off"></label>
             <label class="spunta spunta--condizioni"><input type="checkbox" name="condizioni"><span class="spunta__casella" aria-hidden="true"></span><span class="spunta__nome">Accetto le <a href="condizioni.html" target="_blank" rel="noopener">condizioni di prenotazione</a> (cancellazione gratuita fino alle 13:00 del quinto giorno prima del check-in) e ho letto l’<a href="privacy.html" target="_blank" rel="noopener">informativa privacy</a>.</span></label>
             <p class="calendario__errore-dati" data-cal-errore hidden></p>

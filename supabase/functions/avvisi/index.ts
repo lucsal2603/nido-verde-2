@@ -86,6 +86,10 @@ Deno.serve(async (req) => {
   const conti = pagato
     ? `<b>Già pagato:</b> ${euro(pagato)} con carta (prima notte)<br><b>Al check-in:</b> ${euro(resta)} più la tassa di soggiorno, ${euro(tassa)} (${euro(TASSA)} a persona a notte)`
     : `Per confermare la data si paga la prima notte: Federica ti scrive a breve per il pagamento, con carta o bonifico. Il resto si salda al check-in, più la tassa di soggiorno (${euro(TASSA)} a persona a notte).`;
+  // dati per la fattura (chiesti dal sito): indirizzo, CAP, città, provincia, paese, codice fiscale
+  const ft = (p.fattura ?? {}) as Record<string, string>;
+  const fattura = ft.indirizzo ? [esc(ft.indirizzo), esc([ft.cap, ft.citta].filter(Boolean).join(' ') + (ft.provincia ? ` (${ft.provincia})` : '') + (ft.paese && ft.paese !== 'Italia' ? `, ${ft.paese}` : '')),
+    ft.codice_fiscale ? `Codice fiscale <b>${esc(ft.codice_fiscale)}</b>` : ''].filter(Boolean).join('<br>') : '';
   const wa = (num: string, testo = '') => `https://wa.me/${num}${testo ? '?text=' + encodeURIComponent(testo) : ''}`;
   const esiti: Record<string, string> = {};
   ANTEPRIMA = anteprima ? [] : null;
@@ -113,7 +117,7 @@ Deno.serve(async (req) => {
         anteprima: `${p.ospite_nome ?? 'Un ospite'} · ${nido} · ${data(p.arrivo)} · ${euro(p.totale)}`,
         titolo: pagato ? 'Nuova prenotazione, prima notte pagata' : 'Nuova prenotazione dal sito',
         intro: `<b>${esc(p.ospite_nome)}</b> ha prenotato ${esc(nido)} per ${notti === 1 ? '1 notte' : notti + ' notti'}. Le date sono già chiuse sul sito; Smoobu e Airbnb si aggiornano da soli.`,
-        righe: [['Ospite', esc(p.ospite_nome)], ['Email', p.email ? `<a href="mailto:${esc(p.email)}" style="color:#3E5C3B">${esc(p.email)}</a>` : '-'], ['Telefono', esc(p.telefono ?? '-')], ...righe, ...(p.note ? [['Note', esc(p.note)]] as [string, string][] : [])],
+        righe: [['Ospite', esc(p.ospite_nome)], ['Email', p.email ? `<a href="mailto:${esc(p.email)}" style="color:#3E5C3B">${esc(p.email)}</a>` : '-'], ['Telefono', esc(p.telefono ?? '-')], ...(fattura ? [['Dati fattura', fattura]] as [string, string][] : []), ...righe, ...(p.note ? [['Note', esc(p.note)]] as [string, string][] : [])],
         riquadro: conti,
         bottoni: [{ testo: 'Apri il gestionale', link: SITO + 'gestionale/', pieno: true }, ...(telWa ? [{ testo: 'Scrivi all’ospite su WhatsApp', link: wa(telWa, `Ciao ${(p.ospite_nome ?? '').split(' ')[0]}, sono Federica del Nido tra gli Ulivi`) }] : [])],
         testo: '<p style="margin:0 0 8px;color:#637861;font-size:13px">Se rispondi a questa email, la risposta arriva direttamente all’ospite.</p>',

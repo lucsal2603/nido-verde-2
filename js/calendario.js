@@ -196,6 +196,7 @@
     q('[data-cal-indietro]').addEventListener('click', () => { radice.classList.remove('is-riepilogo'); });
     window.addEventListener('resize', () => adatta());
     q('[data-cal-dati]').addEventListener('input', () => { q('[data-cal-errore]').hidden = true; });
+    q('[data-cal-dati]').estero?.addEventListener('change', estero);
     q('.calendario__extra').addEventListener('change', (e) => { const c = e.target; if (c.checked) extra.add(c.value); else extra.delete(c.value); disegnaRiepilogo(); });
     window.matchMedia('(max-width: 860px)').addEventListener('change', disegnaMesi);
     /* i bottoni "Prenota la Skyroom / la Starsbox" nelle schede portano qui con il nido già scelto */
@@ -219,8 +220,45 @@
     TROPPO_TARDI: 'Per queste date è troppo tardi per prenotare online: scrivi a Federica.',
     TROPPO_PRESTO: 'Queste date non sono ancora prenotabili.',
     DATI_MANCANTI: 'Controlla nome ed email.',
+    DATI_FATTURA: 'Controlla i dati per la fattura: indirizzo, CAP, città e provincia.',
+    CODICE_FISCALE: 'Il codice fiscale non sembra corretto: controllalo.',
     NIDO_NON_DISPONIBILE: 'Questo nido non è prenotabile.'
   };
+  /* ── dati per la fattura (obbligatori): chi risiede all'estero mette il paese al posto di CAP, provincia e codice fiscale ── */
+  const CF_DISPARI = [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23];
+  function cfValido(cf) {
+    if (!/^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(cf)) return false;
+    let somma = 0;
+    for (let i = 0; i < 15; i++) {
+      const ch = cf[i], v = /[0-9]/.test(ch) ? Number(ch) : ch.charCodeAt(0) - 65;
+      somma += i % 2 === 0 ? CF_DISPARI[v] : v;
+    }
+    return String.fromCharCode(65 + (somma % 26)) === cf[15];
+  }
+  function estero() {
+    const f = q('[data-cal-dati]'); if (!f) return;
+    const fuori = f.estero.checked;
+    radice.querySelectorAll('[data-fatt-it]').forEach((el) => { el.hidden = fuori; });
+    radice.querySelectorAll('[data-fatt-estero]').forEach((el) => { el.hidden = !fuori; });
+    adatta();
+  }
+  function datiFattura(f) {
+    const v = (n) => f[n].value.trim(), fuori = f.estero.checked;
+    const d = { indirizzo: v('indirizzo'), citta: v('citta') };
+    if (!d.indirizzo) return 'Scrivi l’indirizzo di residenza: serve per la fattura.';
+    if (fuori) {
+      d.paese = v('paese'); if (v('cap')) d.cap = v('cap');
+      if (!d.citta) return 'Scrivi la città di residenza.';
+      if (!d.paese || /^(italia|italy|it)$/i.test(d.paese)) return 'Scrivi il paese di residenza (se vivi in Italia togli la spunta “Risiedo all’estero”).';
+      return d;
+    }
+    d.cap = v('cap'); d.provincia = v('provincia').toUpperCase(); d.codice_fiscale = v('codice_fiscale').toUpperCase().replace(/\s/g, '');
+    if (!/^\d{5}$/.test(d.cap)) return 'Controlla il CAP: sono 5 cifre.';
+    if (!d.citta) return 'Scrivi la città di residenza.';
+    if (!/^[A-Z]{2}$/.test(d.provincia)) return 'Scrivi la sigla della provincia, per esempio BI.';
+    if (!cfValido(d.codice_fiscale)) return 'Il codice fiscale non sembra corretto: controllalo.';
+    return d;
+  }
   /* ── prenotazione dal sito: salvata nel database del Nido, confermata subito (le date si bloccano) ── */
   async function invia(bottone) {
     const f = q('[data-cal-dati]'), er = q('[data-cal-errore]');
@@ -229,6 +267,8 @@
     if (!nome) return errore('Scrivi nome e cognome.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return errore('Controlla l’email: serve per mandarti la conferma.');
     if (tel.replace(/\D/g, '').length < 6) return errore('Scrivi un numero di telefono, serve a Federica per contattarti.');
+    const fattura = datiFattura(f);
+    if (typeof fattura === 'string') return errore(fattura);
     if (!f.condizioni.checked) return errore('Per prenotare devi accettare le condizioni.');
     er.hidden = true;
     if (!window.NIDO_DB || DATI.esempio) { prenota(null); return; }   /* senza database resta la simulazione */
@@ -237,7 +277,7 @@
       const { url, chiave } = window.NIDO_DB;
       const r = await fetch(`${url}/rest/v1/rpc/prenota`, { method: 'POST', headers: { apikey: chiave, Authorization: `Bearer ${chiave}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_nido: nido, p_arrivo: iso(inizio), p_partenza: iso(fine), p_nome: nome, p_email: email, p_telefono: tel, p_persone: 2, p_extra: [...extra],
-          p_note: f.note.value.trim() || null }) });
+          p_note: f.note.value.trim() || null, p_fattura: fattura }) });
       const d = await r.json();
       if (!r.ok) {
         errore(MESSAGGI[d.message] || 'Non è stato possibile prenotare. Riprova o scrivi a Federica.');
@@ -252,7 +292,7 @@
           errore('Il pagamento con carta ora non risponde: riprova tra poco, oppure scrivi a Federica per il bonifico.');
           return;
         }
-        try { sessionStorage.setItem(RITORNO, JSON.stringify({ d, email, nome, tel, note: f.note.value, nido, inizio: iso(inizio), fine: iso(fine), extra: [...extra], ultimo })); } catch (e) { /* niente */ }
+        try { sessionStorage.setItem(RITORNO, JSON.stringify({ d, email, nome, tel, note: f.note.value, fattura, estero: f.estero.checked, nido, inizio: iso(inizio), fine: iso(fine), extra: [...extra], ultimo })); } catch (e) { /* niente */ }
         location.href = pg.url; return;
       }
       prenota(d);
@@ -410,7 +450,9 @@
     } else {
       apri(); radice.classList.add('is-riepilogo', 'is-dati'); mostraBonifico();
       const pr = q('[data-cal-prenota]'); if (pr) pr.textContent = testoConferma();
-      const f = q('[data-cal-dati]'); if (f) { f.nome.value = s.nome || ''; f.email.value = s.email || ''; f.telefono.value = s.tel || ''; f.note.value = s.note || ''; }
+      const f = q('[data-cal-dati]'); if (f) { f.nome.value = s.nome || ''; f.email.value = s.email || ''; f.telefono.value = s.tel || ''; f.note.value = s.note || '';
+        const ft = s.fattura || {}; ['indirizzo', 'cap', 'citta', 'provincia', 'codice_fiscale', 'paese'].forEach((n) => { if (f[n]) f[n].value = ft[n] || ''; });
+        f.estero.checked = !!s.estero; estero(); }
       /* le notti tenute durante il pagamento si liberano, poi si rilegge la disponibilità */
       funzione('annulla', { codice, email: s.email }).catch(() => {})
         .then(() => window.NIDO_DB.disponibilita()).then((nuovi) => { DATI.nidi = nuovi.nidi; disegnaMesi(); disegnaRiepilogo(); }).catch(() => {});

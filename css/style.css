@@ -962,6 +962,11 @@ html.is-calendario .foglia { color: var(--oliva); }
 .campo-cal input { width: 100%; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--salvia-chiara); border-radius: 10px; background: var(--bianco); font: 400 .92rem var(--sans); color: var(--inchiostro); }
 .campo-cal input:focus { outline: none; border-color: var(--oliva); box-shadow: 0 0 0 3px rgba(160, 176, 40, .22); }
 .campo-cal__due { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.campo-cal__tre { display: grid; grid-template-columns: 5.2em 1fr 3.6em; gap: 8px; }
+.campo-cal__tre:has([data-fatt-it][hidden]) { grid-template-columns: 1fr; }
+.campo-cal input[name="codice_fiscale"], .campo-cal input[name="provincia"] { text-transform: uppercase; }
+.spunta--estero { grid-template-columns: 20px 1fr; font-size: .8rem; line-height: 1.35; color: var(--oliva); margin-top: -2px; }
+[data-fatt-it][hidden], [data-fatt-estero][hidden] { display: none; }
 .spunta--condizioni { grid-template-columns: 20px 1fr; font-size: .8rem; line-height: 1.35; color: var(--oliva); }
 .calendario__errore-dati { margin: 0; padding: 8px 10px; border-radius: 10px; background: #FBEDEA; color: #8A2D1F; font-size: .82rem; }
 .calendario__errore-dati[hidden] { display: none; }

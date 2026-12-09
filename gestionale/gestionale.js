@@ -177,6 +177,8 @@
   }
 
   /* ── dati veri dal database ── */
+  /* dati per la fattura chiesti dal sito, in una riga: indirizzo, CAP città (prov.), paese, codice fiscale */
+  const testoFattura = (f) => f && f.indirizzo ? 'Fattura: ' + [f.indirizzo, [f.cap, f.citta].filter(Boolean).join(' ') + (f.provincia ? ` (${f.provincia})` : ''), f.paese && f.paese !== 'Italia' ? f.paese : '', f.codice_fiscale ? 'CF ' + f.codice_fiscale : ''].filter(Boolean).join(', ') : '';
   const ETICHETTA_CANALE = { sito: 'Sito', telefono: 'Telefono', whatsapp: 'WhatsApp', email: 'Email', 'di persona': 'Di persona', airbnb: 'Airbnb', booking: 'Booking', gestionale: 'Gestionale' };
   const CANALE_DA = { Telefono: 'telefono', WhatsApp: 'whatsapp', Airbnb: 'airbnb', Booking: 'booking', 'Di persona': 'di persona' };
   const ETICHETTA_STATO = { richiesta: 'Richiesta', confermata: 'Confermata', da_confermare: 'Da confermare', in_attesa_pagamento: 'Attende il pagamento', annullata: 'Annullata' };
@@ -203,7 +205,7 @@
       PRENOTAZIONI.push({ id: p.id, codice: p.codice, nido: p.nido_id, ospiti: p.ospite_nome || (p.canale === 'airbnb' ? 'Ospite Airbnb' : p.canale === 'booking' ? 'Ospite Booking' : 'Ospiti'),
         arrivo: p.arrivo, partenza: p.partenza, notti: Math.round((D(p.partenza) - D(p.arrivo)) / 864e5), extra: (p.extra || []).map((x) => x.nome),
         totale: p.totale == null ? null : Number(p.totale), canale: ETICHETTA_CANALE[p.canale] || p.canale, stato: ETICHETTA_STATO[p.stato] || p.stato, statoVero: p.stato, tipo: p.tipo,
-        link: link && link[0], telefono: p.telefono, email: p.email, nota: p.tipo === 'esterna' ? '' : (p.note || '') });
+        link: link && link[0], telefono: p.telefono, email: p.email, nota: p.tipo === 'esterna' ? '' : (p.note || ''), fattura: testoFattura(p.fattura) });
     });
     CONFLITTI = conf.data; LETTURE = cal.data;
     if (!Object.keys(DATI.nidi).includes(calNido)) calNido = Object.keys(DATI.nidi)[0];
@@ -459,7 +461,7 @@
     const disegnaRighe = () => {
       const q = $('#cerca', c).value.trim().toLowerCase(), f = $('#filtroNido', c).value;
       $('#righe', c).innerHTML = PRENOTAZIONI.filter((p) => (!f || p.nido === f) && (!q || (p.ospiti + ' ' + p.codice).toLowerCase().includes(q))).map((p, i) => `<tr>
-        <td class="mono">${p.codice}</td><td><b>${esc(p.ospiti)}</b>${p.telefono || p.email ? `<small>${esc([p.telefono, p.email].filter(Boolean).join(' · '))}</small>` : ''}${p.nota ? `<small class="nota-pren">${esc(p.nota)}</small>` : ''}</td><td>${DATI.nidi[p.nido].nome}</td><td>${breve(p.arrivo)} → ${breve(p.partenza)}<small>${p.notti} ${p.notti === 1 ? 'notte' : 'notti'}</small></td>
+        <td class="mono">${p.codice}</td><td><b>${esc(p.ospiti)}</b>${p.telefono || p.email ? `<small>${esc([p.telefono, p.email].filter(Boolean).join(' · '))}</small>` : ''}${p.nota ? `<small class="nota-pren">${esc(p.nota)}</small>` : ''}${p.fattura ? `<small class="nota-pren">${esc(p.fattura)}</small>` : ''}</td><td>${DATI.nidi[p.nido].nome}</td><td>${breve(p.arrivo)} → ${breve(p.partenza)}<small>${p.notti} ${p.notti === 1 ? 'notte' : 'notti'}</small></td>
         <td>${p.extra.length ? p.extra.map((e) => `<span class="chip">${e}</span>`).join(' ') : '<span class="tenue">—</span>'}</td><td><b>${p.totale == null ? '—' : p.totale + ' €'}</b></td><td>${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${p.canale} ${'<svg class="ic" aria-hidden="true"><use href="#ic-esterno"/></svg>'}</a>` : p.canale}</td>
         <td><button type="button" class="stato ${p.stato === 'Confermata' ? 'stato--ok' : 'stato--attesa'}" data-stato="${PRENOTAZIONI.indexOf(p)}" title="${p.statoVero === 'in_attesa_pagamento' ? 'Tocca quando arriva il pagamento' : 'Tocca per cambiare'}">${p.stato}</button>${VERO && p.tipo !== 'esterna' ? `<button type="button" class="annulla-pren" data-annulla="${PRENOTAZIONI.indexOf(p)}">Annulla</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="tenue">Nessuna prenotazione trovata</td></tr>';
     };

@@ -14,6 +14,12 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const BASE = 'https://login.smoobu.com';
 const EMAIL_NIDO = 'federica@ilnidotragliulivi.com';
+/* la nota per Smoobu: codice, canale, note dell'ospite e i dati per la fattura chiesti dal sito */
+function notaSmoobu(p: any) {
+  const f = p.fattura ?? {};
+  const fattura = f.indirizzo ? `Fattura: ${[f.indirizzo, [f.cap, f.citta].filter(Boolean).join(' ') + (f.provincia ? ` (${f.provincia})` : ''), f.paese, f.codice_fiscale ? 'CF ' + f.codice_fiscale : ''].filter(Boolean).join(', ')}` : '';
+  return `[NV:${p.id}] ` + [`${p.codice ?? ''} · canale ${p.canale}`, p.note, fattura].filter(Boolean).join(' · ');
+}
 const GIORNI = 730;                  // quanto avanti si legge: 2 anni
 const MAX_TENTATIVI = 8;             // poi la riga resta in coda con l'errore, da guardare a mano
 
@@ -153,7 +159,7 @@ async function invia(chiama: ReturnType<typeof smoobu>, k: Record<string, string
           // Smoobu vuole sempre un'email: per le chiusure e per chi ha prenotato a voce senza email si mette quella del Nido
           email: (!chiusura && p.email) || EMAIL_NIDO,
           // il segno [NV:id] permette di riconoscere la prenotazione come nostra anche se la risposta andasse persa
-          notice: `[NV:${p.id}] ` + (chiusura ? 'Date chiuse dal sito' : `${p.codice ?? ''} · canale ${p.canale}${p.note ? ' · ' + p.note : ''}`),
+          notice: chiusura ? `[NV:${p.id}] Date chiuse dal sito` : notaSmoobu(p),
         };
         if (!chiusura) Object.assign(corpo, {
           phone: p.telefono || undefined, adults: p.persone || undefined,
@@ -182,7 +188,7 @@ async function invia(chiama: ReturnType<typeof smoobu>, k: Record<string, string
         await chiama('PUT', `/api/reservations/${idSmoobu}`, {}, {
           guestName: p.ospite_nome || undefined, guestEmail: p.email || undefined, guestPhone: p.telefono || undefined,
           adults: p.persone || undefined, price: p.totale == null ? undefined : Number(p.totale),
-          notice: `[NV:${p.id}] ${p.codice ?? ''} · canale ${p.canale}${p.note ? ' · ' + p.note : ''}`,
+          notice: notaSmoobu(p),
         });
         esiti.aggiornate++;
       } else if (!idSmoobu) esiti.nulla++;
